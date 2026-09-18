@@ -1,7 +1,8 @@
 # Android → Google Play (GitHub Actions)
 
 `android-play.yml` builds the Compose Multiplatform Android app on an Ubuntu runner, signs it with
-the upload key and publishes the bundle to the **internal testing** track of Google Play.
+the upload key and publishes the bundle to the **closed testing** track of Google Play — the one the
+console shows as «Закрытое тестирование — Alpha».
 
 It runs on every push to `main` and can be started manually
 (**Actions → Build and Deploy Android to Google Play → Run workflow**), where two inputs are
@@ -21,6 +22,30 @@ provisioning profile or Xcode, so Gradle plus one upload action is the whole con
 4. Verifies the APK is actually signed (`apksigner verify --print-certs`). Play's rejection message
    for an unsigned artifact does not mention signing, so this check is cheaper than the round trip.
 5. Uploads the bundle with `r0adkll/upload-google-play`.
+
+## Which track a build lands on
+
+Play names its tracks in the API, and the name is **not** the label the console shows. The four
+built-in ids are `internal`, `alpha` (closed testing), `beta` (open testing) and `production`; a
+console that shows «Закрытое тестирование — Alpha» is showing the built-in `alpha` track, which is
+what a push to `main` publishes to.
+
+A closed track created by hand in the console is a different matter: it gets an id of its own that
+CI cannot guess, so it is named in the `PLAY_TRACK` repository variable (**Settings → Secrets and
+variables → Actions → Variables**) instead of in this file. The manual run's `track` input beats the
+variable, which beats the `alpha` default. An id no track has fails the upload with `Track not
+found` and nothing else — the error does not list the tracks that exist, so read the id off the
+Play Developer API (`edits.tracks.list`) rather than off the console's heading.
+
+Two things a closed track wants that internal testing did not:
+
+* **A tester list** — Play Console → Testing → Closed testing → the track → *Testers*, an e-mail
+  list or a Google Group. Without one the release is created and visible in the console, and
+  nobody can install it.
+* **The content forms filled in** (privacy policy, data safety, content rating, target audience,
+  ads declaration). Internal testing tolerates most of them being incomplete; closed testing does
+  not, and the upload itself still succeeds — the release simply stays undistributed with the
+  reason under the app's *Dashboard*.
 
 ## Required repository secrets
 
@@ -76,9 +101,10 @@ Three things have to exist, and none of them can be created from CI:
 
 1. **The app record in Play Console**, package `cx.m42.agentiz`.
 2. **One release uploaded by hand.** Google does not let the API create the very first release of
-   an app: upload the signed `.aab` through Play Console → Internal testing → Create new release.
-   That upload is also what registers the upload key above with Play App Signing, so it must be
-   the bundle signed with this keystore, not one built by Android Studio with a debug key.
+   an app: upload the signed `.aab` through Play Console → Testing → any track → Create new
+   release. That upload is also what registers the upload key above with Play App Signing, so it
+   must be the bundle signed with this keystore, not one built by Android Studio with a debug key.
+   (For this app that has already happened — it went up as versionCode `1`.)
 3. **A service account with Play Developer API access:**
    * Play Console → **Setup → API access** → link (or create) a Google Cloud project;
    * in that project create a service account, then **Keys → Add key → JSON**;
@@ -92,7 +118,7 @@ Three things have to exist, and none of them can be created from CI:
 
 Also fill in the app's Play Console content forms (privacy policy, data safety, content rating,
 target audience) — internal testing tolerates a lot of them being incomplete, but a release to any
-other track does not.
+other track, closed testing included, does not.
 
 ## Building a signed binary by hand
 

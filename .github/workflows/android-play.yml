@@ -15,10 +15,10 @@ on:
         description: 'Play track to publish to'
         required: false
         type: choice
-        default: internal
+        default: alpha
         options:
-          - internal
           - alpha
+          - internal
           - beta
           - production
 
@@ -175,6 +175,13 @@ jobs:
       # answering a question nobody had: the run number opens the Actions run, and the run knows its
       # own commit. Unique across re-runs of an older commit for the same reason the versionCode is
       # (`1000 + run_number`), so the two always agree — release `4` is versionCode `1004`.
+      #
+      # `alpha` is the API name of Play's *default* closed-testing track — the one the console shows
+      # as «Закрытое тестирование — Alpha». It is a track id, not a track *name*: an extra closed
+      # track created by hand in the console gets an id of its own that nothing here can guess, so
+      # that case is the `PLAY_TRACK` repository variable (Settings → Secrets and variables →
+      # Actions → Variables) rather than an edit to this file. A wrong id fails the upload with
+      # `Track not found`, which is the whole error — it does not list the tracks that do exist.
       - name: Publish to Google Play
         if: github.event_name == 'push' || inputs.upload
         uses: r0adkll/upload-google-play@v1
@@ -182,6 +189,6 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: cx.m42.agentiz
           releaseFiles: composeApp/build/outputs/bundle/release/*.aab
-          track: ${{ inputs.track || 'internal' }}
+          track: ${{ inputs.track || vars.PLAY_TRACK || 'alpha' }}
           status: completed
           releaseName: ${{ github.run_number }}
