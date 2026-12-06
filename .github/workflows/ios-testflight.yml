@@ -28,6 +28,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Superizer is a public repository, and settings.gradle.kts builds it from sources when a
+      # `superizer` directory is there — no GitHub Packages token needed. Pinned to the 0.11.0 commit.
+      - name: Checkout Superizer
+        uses: actions/checkout@v4
+        with:
+          repository: adminization/superizer
+          ref: 146f5b4c0c6972a0c3f1c54325eb811b79531df7
+          path: superizer
+
       - name: Validate required secrets
         env:
           IOS_DEVELOPMENT_TEAM: ${{ secrets.IOS_DEVELOPMENT_TEAM }}
