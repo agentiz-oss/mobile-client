@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -86,7 +87,10 @@ import cx.m42.superizer.kit.Separator
 import cx.m42.superizer.kit.Skeleton
 import cx.m42.superizer.kit.StatusBadge
 import cx.m42.superizer.kit.Text
+import cx.m42.superizer.kit.LocalWindowClass
+import cx.m42.superizer.kit.Pill
 import cx.m42.superizer.kit.TextVariant
+import cx.m42.superizer.kit.WindowClass
 import cx.m42.superizer.kit.Tone
 import cx.m42.superizer.kit.kitClickable
 import cx.m42.superizer.kit.palette
@@ -335,6 +339,14 @@ internal fun InboxScreen(
         if (expandedId != row.id) expand(row, "answer")
     }
 
+    // A wide window always has a decision open on the right: the first one at the start, and the next
+    // one when the open row leaves the list (answered, approved, hidden) — never an empty pane beside a full list.
+    val wide = LocalWindowClass.current == WindowClass.Expanded
+    val shown = items?.scoped(projectScope)
+    LaunchedEffect(wide, tab, shown?.map { it.id }, expandedId) {
+        if (wide && tab == InboxTab.Actionable && !shown.isNullOrEmpty() && shown.none { it.id == expandedId }) expand(shown.first(), null)
+    }
+
     val words = inboxWords()
     AppSections(
         items = listOf(
@@ -380,6 +392,8 @@ internal fun InboxScreen(
                 },
                 onRetry = { reloadKey++ },
                 onToggleDismissed = { showDismissed = !showDismissed },
+                selectedId = expandedId,
+                onSelect = { picked -> if (expandedId != picked.id) expand(picked, null) },
             ) { row ->
                 val open = expandedId == row.id
                 // Two shortcuts behind the row, both of which also exist inside it: drag right for
@@ -497,6 +511,9 @@ internal fun InboxList(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onToggleDismissed: () -> Unit,
+    /** The row open in the wide window's right pane; null — none yet. Ignored on a phone, where rows open in place. */
+    selectedId: String? = null,
+    onSelect: (InboxItemDto) -> Unit = {},
     row: @Composable (InboxItemDto) -> Unit,
 ) {
     if (items == null) {
@@ -538,6 +555,24 @@ internal fun InboxList(
             }
 
             when {
+                // A wide window reads a decision beside the list it came from, as a mail client does:
+                // the list on the left is only what and when, the pane on the right is the whole row
+                // with its buttons — the same composable a phone expands in place.
+                items.isNotEmpty() && LocalWindowClass.current == WindowClass.Expanded -> Row(
+                    Modifier.fillMaxWidth().testTag("inbox:split"),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Panel(modifier = Modifier.weight(2f), flush = true) {
+                        items.forEachIndexed { index, item ->
+                            if (index > 0) Separator()
+                            key(item.id) { InboxSummaryRow(item, selected = item.id == selectedId) { onSelect(item) } }
+                        }
+                    }
+                    Panel(modifier = Modifier.weight(3f).testTag("inbox:detail"), flush = true) {
+                        val chosen = items.firstOrNull { it.id == selectedId }
+                        if (chosen != null) key(chosen.id) { row(chosen) }
+                    }
+                }
                 items.isNotEmpty() -> Panel(modifier = Modifier.fillMaxWidth(), flush = true) {
                     items.forEachIndexed { index, item ->
                         if (index > 0) Separator()
@@ -557,6 +592,31 @@ internal fun InboxList(
                     description = strings.inboxEmpty,
                     modifier = Modifier.testTag("inbox:empty"),
                 )
+            }
+        }
+    }
+}
+
+/** One line of the wide list: the glyph, what is asked, the kind of waiting and how long it has been. */
+@Composable
+private fun InboxSummaryRow(item: InboxItemDto, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (selected) Kit.palette.brandSoft else Color.Transparent)
+            .kitClickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag("inbox:summary-${item.id}"),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(kindIcon(item.kind), contentDescription = null, size = 18.dp, tint = kindTone(item).textColor())
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(item.headline.ifBlank { item.taskTitle.orEmpty() }, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val where = listOfNotNull(item.projectName?.takeIf { it.isNotBlank() }, item.taskTitle?.takeIf { it.isNotBlank() && it != item.headline })
+            if (where.isNotEmpty()) Text(where.joinToString(" · "), variant = TextVariant.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (item.badge.isNotBlank()) Pill(item.badge, kindTone(item))
+                formatWaiting(item.waitingSince)?.let { Text(it, variant = TextVariant.Muted, maxLines = 1) }
             }
         }
     }
