@@ -265,10 +265,13 @@ jobs:
         with:
           path: |
             composeApp/build
+            shared/build
+            screens/build
+            apps/*/build
             .gradle
-          key: kn-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'composeApp/build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}-${{ github.sha }}
+          key: kn-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '*/build.gradle.kts', 'apps/*/build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}-${{ github.sha }}
           restore-keys: |
-            kn-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', 'composeApp/build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}-
+            kn-build-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '*/build.gradle.kts', 'apps/*/build.gradle.kts', 'settings.gradle.kts', 'gradle.properties') }}-
             kn-build-${{ runner.os }}-
 
       - name: Pre-build Kotlin framework
@@ -290,7 +293,11 @@ jobs:
         run: |
           ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --build-cache
           SRC=composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework
-          DEST=composeApp/build/xcode-frameworks/Release/iphoneos
+          # Xcode's $(SDK_NAME) carries the SDK version ("iphoneos26.2"), and that
+          # is the directory FRAMEWORK_SEARCH_PATHS names — a bare "iphoneos" is
+          # never searched and the archive fails on `import ComposeApp`.
+          SDK_NAME="iphoneos$(xcrun --sdk iphoneos --show-sdk-version)"
+          DEST="composeApp/build/xcode-frameworks/Release/$SDK_NAME"
           if [ ! -d "$SRC" ]; then
             echo "::error::$SRC was not produced by linkReleaseFrameworkIosArm64" >&2
             exit 1
@@ -317,6 +324,9 @@ jobs:
         with:
           path: |
             composeApp/build
+            shared/build
+            screens/build
+            apps/*/build
             .gradle
           key: ${{ steps.build-output-cache.outputs.cache-primary-key }}
 
