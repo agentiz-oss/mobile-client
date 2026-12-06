@@ -1,38 +1,70 @@
 package com.example.app
 
+import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.fragment.app.FragmentActivity
 import com.example.app.data.initLocalCache
 import com.example.app.data.initSessionStorage
 import com.example.app.platform.initHaptics
 import com.example.app.push.Push
 import com.example.app.push.attachPushHost
 import com.example.app.push.routeFromIntent
+import cx.m42.superizer.host.platform.AndroidHost
+import cx.m42.superizer.host.storage.initPrefs
 
-class MainActivity : ComponentActivity() {
+/**
+ * Agentiz on Android: one activity drawing the host. A `FragmentActivity`, as RestoApp touch: the
+ * shell's lock is the system's `BiometricPrompt`, which can only be shown from one.
+ */
+class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Before super.onCreate, where the window is first laid out: the shell pads for the safe
+        // area itself, this only picks the bars' glyphs.
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
-        // Before the first composition: App() reads the stored session as it starts up.
+        // Before the first composition: the host reads the stored session and Superizer its
+        // preferences as they are built.
         initSessionStorage(this)
         initLocalCache(this)
         initHaptics(this)
-        // Also before the first composition: the permission launcher may only be registered while
-        // the activity is being created.
+        initPrefs(this)
+        AndroidHost.init(this)
+        // The permission launcher may only be registered while the activity is being created.
         attachPushHost(this)
-        // A cold start from a tapped notification arrives as extras on the launch intent. Read
-        // here rather than in a screen, so the route is already parked when App() first composes.
+        // A cold start from a tapped notification arrives as extras on the launch intent; parked
+        // before the first composition, the host turns it into a link once a session is there.
         Push.deliverRoute(routeFromIntent(intent))
-        setContent {
-            App()
-        }
+        deliverLink(intent)
+        val host = Holder.host(applicationContext)
+        setContent { App(host) }
     }
 
-    /** The app was already running: the tap re-delivers the same payload through a new intent. */
+    /** The app was already running: a tap or a link re-delivers through a new intent. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         Push.deliverRoute(routeFromIntent(intent))
+        deliverLink(intent)
+    }
+
+    private fun deliverLink(intent: Intent?) {
+        val link = intent?.data?.toString() ?: return
+        if (link.startsWith("$SCHEME://")) Holder.host(applicationContext).deliverLink(link)
+    }
+
+    /** One host per process, not per activity: a rotation must not sign in again or rebuild every app. */
+    private object Holder {
+        private var host: AgentizAppHost? = null
+
+        @Suppress("UNUSED_PARAMETER")
+        fun host(app: Context): AgentizAppHost = host ?: AgentizAppHost(debug = BuildConfig.DEBUG).also { host = it }
     }
 }

@@ -44,3 +44,10 @@ composeApp/keystore.properties
 composeApp/google-services.json
 # Same, for iOS once the app registers an FCM token instead of a raw APNs one
 iosApp/iosApp/GoogleService-Info.plist
+
+# A checkout of Superizer linked in for a composite build (settings.gradle.kts)
+/superizer
+
+# Local UI screenshots, not part of the repository
+/screenshots/local
+/design/mockups

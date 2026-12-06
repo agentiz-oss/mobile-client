@@ -1,9 +1,12 @@
 package com.example.app
 
+import com.example.app.i18n.AppLocale
+import com.example.app.i18n.Lang
 import com.example.app.push.Push
 import com.example.app.push.PushRoute
 import com.example.app.push.pushRouteFrom
 import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,7 +19,10 @@ import kotlin.test.assertNull
  * once — is shared. Two payload kinds travel: the legacy `type=interaction` question, and
  * `type=activity` for everything the feed announces.
  */
-class PushRouteTest : RussianUiTest() {
+class PushRouteTest {
+
+    @BeforeTest
+    fun pinLanguage() = AppLocale.useForTesting(Lang.Ru)
 
     @AfterTest
     fun clearRoute() {

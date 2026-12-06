@@ -10,7 +10,6 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinxSerialization)
-    alias(libs.plugins.sqldelight)
 }
 
 /**
@@ -129,17 +128,25 @@ kotlin {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.ui)
-            implementation(libs.compose.unstyled)
             implementation(libs.kotlinx.coroutines.core)
             implementation(libs.kotlinx.serialization.json)
             implementation(libs.ktor.client.core)
-            implementation(libs.ktor.client.content.negotiation)
-            implementation(libs.ktor.serialization.kotlinx.json)
-            // Generated Database/Queries classes from the .sq schema below live in commonMain
-            // regardless of target; only android/iOS actually open a SQLite driver against them
-            // (see LocalCache), but the runtime types they're built on have to resolve everywhere,
-            // wasmJs included.
-            implementation(libs.sqldelight.runtime)
+
+            // Superizer by Maven coordinates, never by project path — see settings.gradle.kts.
+            implementation(libs.superizer.core)
+            implementation(libs.superizer.ui.theme)
+            implementation(libs.superizer.ui)
+            implementation(libs.superizer.ui.kit)
+            // The host module — only here, never in an app or in :shared.
+            implementation(libs.superizer.host)
+
+            implementation(project(":shared"))
+            implementation(project(":screens"))
+            implementation(project(":apps:inbox"))
+            implementation(project(":apps:projects"))
+            implementation(project(":apps:runs"))
+            implementation(project(":apps:workers"))
+            implementation(project(":apps:assistant"))
         }
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
@@ -149,7 +156,6 @@ kotlin {
             // time (see the plugin block above) and is handled at runtime.
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.messaging)
-            implementation(libs.sqldelight.android.driver)
             // Nothing here uses a Fragment. It is declared to raise the version: firebase-messaging
             // drags in androidx.fragment 1.1.0 through play-services-basement, and a FragmentActivity
             // older than 1.3.0 fails to call super.onRequestPermissionsResult(), which breaks
@@ -163,24 +169,16 @@ kotlin {
         }
         iosMain.dependencies {
             implementation(libs.ktor.client.darwin)
-            implementation(libs.sqldelight.native.driver)
         }
         wasmJsMain.dependencies {
             implementation(libs.ktor.client.js)
+            implementation(libs.kotlinx.browser)
         }
         desktopTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.compose.ui.test)
-        }
-    }
-}
-
-sqldelight {
-    databases {
-        // Backs LocalCache on android/iOS only (see that file) — a single key/value table, not a
-        // real relational schema, so one small database is enough for every cached response.
-        create("AppDatabase") {
-            packageName.set("com.example.app.data.db")
+            implementation(libs.kotlinx.coroutines.test)
+            implementation(libs.superizer.testing)
         }
     }
 }
