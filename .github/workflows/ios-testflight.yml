@@ -272,16 +272,33 @@ jobs:
             kn-build-${{ runner.os }}-
 
       - name: Pre-build Kotlin framework
-        # Links the framework here so the Xcode build phase below finds it
-        # already built and matches it UP-TO-DATE, which is why that phase costs
-        # ~105s instead of ~400s. Do not narrow this to compileKotlinIosArm64:
-        # measured on run 30733145003, that drops this step to 19s but pushes
-        # linking into the archive and takes the job from 434s to 545s.
+        # The one and only link of the Kotlin framework in this job. The result
+        # is copied to where the Xcode project looks for it
+        # (FRAMEWORK_SEARCH_PATHS = composeApp/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)),
+        # and the Fastlane step sets OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED=YES so
+        # the "Compile Kotlin Framework" phase exits without calling Gradle.
         #
-        # It also keeps Kotlin compile errors legible — they surface here rather
-        # than buried in the xcodebuild log — and hands the Xcode phase a warm
-        # Gradle daemon instead of a cold JVM.
-        run: ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --build-cache
+        # Leaving that phase to embedAndSignAppleFrameworkForXcode did NOT reuse
+        # this link, whatever it was once measured to do: under Xcode's
+        # environment Gradle relinked the framework from scratch — 3m16s on run
+        # 42978532233, 6.5+ min on run 47665638287 — so every job linked twice.
+        # The framework is static (isStatic = true), so the copy is all that
+        # task did for us: nothing is embedded or signed.
+        #
+        # Linking here also keeps Kotlin compile errors legible — they surface
+        # here rather than buried in the xcodebuild log.
+        run: |
+          ./gradlew :composeApp:linkReleaseFrameworkIosArm64 --build-cache
+          SRC=composeApp/build/bin/iosArm64/releaseFramework/ComposeApp.framework
+          DEST=composeApp/build/xcode-frameworks/Release/iphoneos
+          if [ ! -d "$SRC" ]; then
+            echo "::error::$SRC was not produced by linkReleaseFrameworkIosArm64" >&2
+            exit 1
+          fi
+          rm -rf "$DEST/ComposeApp.framework"
+          mkdir -p "$DEST"
+          cp -R "$SRC" "$DEST/"
+          ls -la "$DEST/ComposeApp.framework"
 
       - name: Save Kotlin/Native (Konan) toolchain
         # Saved here rather than at job end so the toolchain is preserved even if
@@ -330,6 +347,10 @@ jobs:
           FASTLANE_SKIP_UPDATE_CHECK: '1'
           FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: '180'
           GRADLE_OPTS: '-Dorg.gradle.jvmargs=-Xmx4g'
+          # The framework is already linked and placed by "Pre-build Kotlin
+          # framework"; this makes the Xcode script phase skip Gradle entirely
+          # instead of relinking it (see the comment on that step).
+          OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED: 'YES'
         run: bundle exec fastlane beta
 
       - name: Upload IPA and dSYMs
