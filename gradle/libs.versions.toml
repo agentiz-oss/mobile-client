@@ -15,7 +15,7 @@ firebaseBom = "34.1.0"
 googleServices = "4.4.2"
 sqldelight = "2.2.1"
 # The host framework and the UI kit. Bumped by an explicit commit.
-superizer = "0.11.0"
+superizer = "0.12.0"
 
 [libraries]
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }

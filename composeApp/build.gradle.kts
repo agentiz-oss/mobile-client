@@ -209,6 +209,11 @@ android {
     namespace = "com.example.app"
     compileSdk = libs.versions.androidCompileSdk.get().toInt()
 
+    buildFeatures {
+        // MainActivity reads BuildConfig.DEBUG to gate the host's service menu.
+        buildConfig = true
+    }
+
     defaultConfig {
         // What actually identifies the installation: to Play, and to FCM, whose google-services.json
         // must contain a client with exactly this package name — the Google Services plugin fails

@@ -26,7 +26,7 @@ import com.composables.icons.lucide.ChevronRight
 import com.composables.icons.lucide.History
 import com.composables.icons.lucide.Lucide
 import com.example.app.data.ActivityDto
-import com.example.app.host.scoped
+import com.example.app.host.scopedActivities
 import com.example.app.data.Session
 import com.example.app.format.formatTimestamp
 import com.example.app.i18n.strings
@@ -138,7 +138,7 @@ internal fun ActivityFeed(
     }
 
     FeedPage(
-        items = if (loaded) items.scoped(projectScope) else null,
+        items = if (loaded) items.scopedActivities(projectScope) else null,
         error = error,
         refreshing = refreshing,
         hasMore = nextBefore != null,

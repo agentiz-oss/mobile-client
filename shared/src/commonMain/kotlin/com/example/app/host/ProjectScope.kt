@@ -44,8 +44,7 @@ fun ActivitySummaryDto.waitingIn(projectId: String): Int = items.count { it.proj
 fun List<InboxItemDto>.scoped(scope: String?): List<InboxItemDto> =
     if (scope == null) this else filter { it.projectId == scope }
 
-@JvmName("scopedActivities")
-fun List<ActivityDto>.scoped(scope: String?): List<ActivityDto> =
+fun List<ActivityDto>.scopedActivities(scope: String?): List<ActivityDto> =
     if (scope == null) this else filter { it.projectId == scope }
 
 fun RunBoardDto.scoped(scope: String?): RunBoardDto =
