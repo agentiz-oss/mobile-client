@@ -163,6 +163,13 @@ kotlin {
             // so as a *fatal* error, so a release build does not even finish without this line.
             implementation(libs.androidx.fragment)
         }
+        // The self-update (Superizer's `updates`) only in the build published to GitHub Releases —
+        // never in the Play bundle; `androidMain` names only the `SelfUpdate` interface.
+        // Matched lazily: the Kotlin source set of a build type exists only once `android {}`
+        // below has declared it.
+        matching { it.name == "androidGithub" }.configureEach {
+            dependencies { implementation(libs.superizer.updates) }
+        }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.ktor.client.okhttp)
@@ -258,6 +265,30 @@ android {
             // produced before this config existed.
             signingConfig = signingConfigs.findByName("release")
         }
+        // The APK published to GitHub Releases (`android-play.yml`, tag `android-<versionCode>`):
+        // `release` in every respect — same key, same versionCode as the bundle sent to Play in
+        // that run — plus the self-update in `src/androidGithub` (code, and the manifest that adds
+        // REQUEST_INSTALL_PACKAGES + Superizer's receivers) and Superizer's `updates` as a dependency
+        // of this build type alone. A separate build type and not a runtime switch, because Play
+        // forbids an app it distributes to update itself, and the permission alone in the Play
+        // manifest would need a declaration. `release`/`debug` get a null `createSelfUpdate`.
+        //
+        // Same applicationId on purpose: push (google-services.json) and the server's device rows
+        // know one package. The cost is that a phone holding the Play install cannot switch to this
+        // APK in place — Play re-signs with its own key — and has to uninstall first; the app says so.
+        create("github") {
+            initWith(getByName("release"))
+            // Library modules (:shared, :screens, :apps:*, Superizer) have no `github` variant.
+            matchingFallbacks += "release"
+        }
+    }
+
+    sourceSets {
+        // Named here and not left to the Kotlin plugin's `src/androidGithub` layout: that path is
+        // applied after AGP has collected each variant's manifest overlays, so without this line the
+        // `github` APK compiles the self-update and silently lacks its permission and receivers
+        // (`./gradlew :composeApp:sourceSets` still prints the right path — check the merged manifest).
+        getByName("github").manifest.srcFile("src/androidGithub/AndroidManifest.xml")
     }
 }
 

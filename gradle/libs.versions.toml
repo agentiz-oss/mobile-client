@@ -15,7 +15,7 @@ firebaseBom = "34.1.0"
 googleServices = "4.4.2"
 sqldelight = "2.2.1"
 # The host framework and the UI kit. Bumped by an explicit commit.
-superizer = "0.12.0"
+superizer = "0.13.0"
 
 [libraries]
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
@@ -48,6 +48,7 @@ superizer-ui = { module = "cx.m42.superizer:ui", version.ref = "superizer" }
 superizer-ui-kit = { module = "cx.m42.superizer:ui-kit", version.ref = "superizer" }
 superizer-host = { module = "cx.m42.superizer:host", version.ref = "superizer" }
 superizer-testing = { module = "cx.m42.superizer:testing", version.ref = "superizer" }
+superizer-updates = { module = "cx.m42.superizer:updates", version.ref = "superizer" }
 
 [plugins]
 kotlinMultiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

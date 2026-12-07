@@ -14,6 +14,8 @@ import com.example.app.platform.initHaptics
 import com.example.app.push.Push
 import com.example.app.push.attachPushHost
 import com.example.app.push.routeFromIntent
+import com.example.app.update.SelfUpdate
+import com.example.app.update.createSelfUpdate
 import cx.m42.superizer.host.platform.AndroidHost
 import cx.m42.superizer.host.storage.initPrefs
 
@@ -43,8 +45,17 @@ class MainActivity : FragmentActivity() {
         // before the first composition, the host turns it into a link once a session is there.
         Push.deliverRoute(routeFromIntent(intent))
         deliverLink(intent)
+        // Null except in the `github` build type — the APK on GitHub Releases that updates itself.
+        val updates = Holder.updates(applicationContext)
         val host = Holder.host(applicationContext)
-        setContent { App(host) }
+        setContent {
+            App(host, overlay = updates?.let { update -> { langTag -> update.Overlay(langTag) } })
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        Holder.updates(applicationContext)?.onForeground()
     }
 
     /** The app was already running: a tap or a link re-delivers through a new intent. */
@@ -63,8 +74,20 @@ class MainActivity : FragmentActivity() {
     /** One host per process, not per activity: a rotation must not sign in again or rebuild every app. */
     private object Holder {
         private var host: AgentizAppHost? = null
+        private var updates: SelfUpdate? = null
+        private var updatesResolved = false
 
-        @Suppress("UNUSED_PARAMETER")
-        fun host(app: Context): AgentizAppHost = host ?: AgentizAppHost(debug = BuildConfig.DEBUG).also { host = it }
+        fun updates(app: Context): SelfUpdate? {
+            if (!updatesResolved) {
+                updates = createSelfUpdate(app)
+                updatesResolved = true
+            }
+            return updates
+        }
+
+        fun host(app: Context): AgentizAppHost = host ?: AgentizAppHost(
+            debug = BuildConfig.DEBUG,
+            platformSections = listOfNotNull(updates(app)?.section),
+        ).also { host = it }
     }
 }

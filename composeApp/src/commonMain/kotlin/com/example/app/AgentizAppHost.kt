@@ -1,5 +1,6 @@
 package com.example.app
 
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,6 +37,7 @@ import com.example.app.settings.NotificationsScreen
 import com.example.app.settings.NotificationsSection
 import com.example.app.workers.WorkersApp
 import cx.m42.superizer.HostScreen
+import cx.m42.superizer.HostSection
 import cx.m42.superizer.LanguageOption
 import cx.m42.superizer.Superizer
 import cx.m42.superizer.SuperizerContract
@@ -102,6 +104,11 @@ class Connection internal constructor(
 class AgentizAppHost(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
     private val debug: Boolean = false,
+    /**
+     * Settings sections only one platform has — today «Обновления» of the Android build published
+     * to GitHub Releases, which updates itself. Shown after the host's own.
+     */
+    private val platformSections: List<HostSection> = emptyList(),
 ) {
     private val _active = MutableStateFlow<Connection?>(null)
 
@@ -192,6 +199,7 @@ class AgentizAppHost(
             contexts(ProjectContexts(service, connectionScope))
             hostSection(AccountSection(service, ::signOut))
             hostSection(NotificationsSection(notifications))
+            platformSections.forEach { hostSection(it) }
 
             // The order is the menu's, and the first three stand in the phone's bar after Home.
             register(InboxApp())
@@ -486,16 +494,35 @@ internal class HostService(session: Session) : AgentizHost {
  * screen. A new key per Superizer — nothing the previous session's shell remembered survives.
  */
 @Composable
-fun App(host: AgentizAppHost) {
+fun App(host: AgentizAppHost, overlay: (@Composable (langTag: String) -> Unit)? = null) {
     val connection by host.active.collectAsState()
     val current = connection
+    val mode by host.theme.collectAsState()
+    val accent = cx.m42.superizer.kit.KitAccent.byId(AGENTIZ_ACCENT) ?: cx.m42.superizer.kit.KitAccent.Graphite
     if (current == null) {
-        val mode by host.theme.collectAsState()
-        HostTheme(mode, cx.m42.superizer.kit.KitAccent.byId(AGENTIZ_ACCENT) ?: cx.m42.superizer.kit.KitAccent.Graphite, AgentizTypography) {
-            SignInScreen(onSignedIn = host::signedIn)
+        HostTheme(mode, accent, AgentizTypography) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+                SignInScreen(onSignedIn = host::signedIn)
+                overlay?.invoke(AppLocale.lang.tag)
+            }
         }
         return
     }
+    // Above the shell and in its theme: something the platform has to say whatever screen is up
+    // (Android's «вышла новая сборка»).
+    if (overlay != null) {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+            Shell(host, current)
+            val langTag by current.superizer.settings.langTag.collectAsState()
+            HostTheme(mode, accent, AgentizTypography) { overlay(langTag) }
+        }
+    } else {
+        Shell(host, current)
+    }
+}
+
+@Composable
+private fun Shell(host: AgentizAppHost, current: Connection) {
     key(current) {
         // Phone, tablet and desktop from one menu: a bottom bar, a rail, a sidebar.
         SuperizerShell(

@@ -16,12 +16,40 @@ provisioning profile or Xcode, so Gradle plus one upload action is the whole con
 1. Installs JDK 21, the Android SDK (`platforms;android-36`, `build-tools;36.0.0`) and Gradle.
 2. Writes the two per-deployment secrets into the checkout: `composeApp/google-services.json`
    (Firebase, gitignored) and the upload keystore (into `RUNNER_TEMP`, never into the workspace).
-3. Runs `:composeApp:bundleRelease` — the `.aab` Play wants — and `:composeApp:assembleRelease`,
-   because a bundle cannot be sideloaded and a plain `.apk` is what you hand to somebody with a
-   cable. Both are kept as run artifacts for 30 days.
-4. Verifies the APK is actually signed (`apksigner verify --print-certs`). Play's rejection message
-   for an unsigned artifact does not mention signing, so this check is cheaper than the round trip.
-5. Uploads the bundle with `r0adkll/upload-google-play`.
+3. Runs `:composeApp:bundleRelease` — the `.aab` Play wants — and `:composeApp:assembleGithub`,
+   because a bundle cannot be sideloaded. The APK is the `github` build type: `release` plus the
+   self-update (see «The GitHub channel» below). Both are kept as run artifacts for 30 days.
+4. Verifies the APK (`apksigner verify --print-certs`, package and versionCode via `aapt2`), writes
+   `update.json` from what it reads back, and checks that the *Play* manifest does not carry
+   `REQUEST_INSTALL_PACKAGES`.
+5. Publishes the APK and `update.json` as the GitHub release `android-<versionCode>`.
+6. Uploads the bundle with `r0adkll/upload-google-play`.
+
+## The GitHub channel (self-updating APK)
+
+Phones that did not come from Play install `agentiz-<versionCode>.apk` from this repository's
+[releases](https://github.com/agentiz-oss/mobile-client/releases) and from then on update
+themselves: every 6 hours (and from Settings → «Обновления») the app lists the releases, takes the
+highest `android-<versionCode>` that carries `update.json`, and offers it. «Обновить» downloads the
+APK, checks size, SHA-256, package, versionCode and that it is signed by the **same key** as the
+installed app, and hands it to `PackageInstaller` — Android asks to confirm (and, the first time,
+to allow «install unknown apps»).
+
+- The code is Superizer's `cx.m42.superizer:updates` (its docs: 05 §Updates), taken as a
+  dependency of the `github` build type only; the app adds `composeApp/src/androidGithub` (the
+  repository name, the manifest with the permission and Superizer's two receivers) and a null stub in
+  `release`/`debug`. It is a separate **build type**, not a runtime flag: Play forbids an app it
+  distributes to update itself, and `REQUEST_INSTALL_PACKAGES` in the Play manifest would need a
+  declaration. The workflow fails if that permission ever reaches Play.
+- Same `applicationId` as Play, same versionCode in the same run — «сборка 1042» is one binary on
+  both channels, and push keeps working.
+- **A Play install cannot switch to the GitHub APK in place.** Play App Signing re-signs what Play
+  delivers with Google's key, the APK here is signed with the upload key, and Android refuses an
+  update under a different signer. Uninstall first; the app says so instead of failing obscurely.
+- For this channel the upload key *is* the signing key. Resetting the upload key in Play Console
+  (or losing it) means every GitHub-installed phone has to uninstall and reinstall once.
+- Releases are created by `GITHUB_TOKEN` (`contents: write`), and the repository has to stay
+  public: the app reads the releases API without a token.
 
 ## Which track a build lands on
 
