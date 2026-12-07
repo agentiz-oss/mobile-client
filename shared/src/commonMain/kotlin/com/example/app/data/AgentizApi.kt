@@ -429,11 +429,17 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
         }.decodeOrThrow<ApprovalResponse>().data
 
     /** Accepts the work: the flow continues down the `approved` port. A comment is optional here. */
-    suspend fun approveApproval(token: String, approvalId: String, comment: String? = null): ApprovalDto? =
+    suspend fun approveApproval(
+        token: String,
+        approvalId: String,
+        comment: String? = null,
+        option: String? = null,
+        attachmentIds: List<String> = emptyList(),
+    ): ApprovalDto? =
         client.post("$root/approvals/$approvalId/approve") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
-            setBody(DecideApprovalRequest(comment = comment))
+            setBody(DecideApprovalRequest(comment = comment, option = option, attachmentIds = attachmentIds))
         }.decodeOrThrow<ApprovalResponse>().data
 
     /**
@@ -441,12 +447,38 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
      * (HTTP 400): it reaches the agent as its next instruction, and "отклонено" with no reason
      * sends it to redo the task from scratch.
      */
-    suspend fun rejectApproval(token: String, approvalId: String, comment: String): ApprovalDto? =
+    suspend fun rejectApproval(
+        token: String,
+        approvalId: String,
+        comment: String,
+        attachmentIds: List<String> = emptyList(),
+    ): ApprovalDto? =
         client.post("$root/approvals/$approvalId/reject") {
             bearerAuth(token)
             contentType(ContentType.Application.Json)
-            setBody(DecideApprovalRequest(comment = comment))
+            setBody(DecideApprovalRequest(comment = comment, attachmentIds = attachmentIds))
         }.decodeOrThrow<ApprovalResponse>().data
+
+    /**
+     * One decision on an approval, files included: they go up first, onto the request's task, and
+     * are then named in the decision — the same two calls the panel makes.
+     */
+    suspend fun answerApproval(
+        token: String,
+        approvalId: String,
+        taskId: String?,
+        answer: ApprovalAnswer,
+    ): ApprovalDto? {
+        val ids = if (answer.files.isEmpty()) emptyList() else {
+            requireNotNull(taskId) { "approval has no task to attach files to" }
+            answer.files.map { uploadAttachment(token, taskId, it.fileName, it.mimeType, it.bytes).id }
+        }
+        return if (answer.decision == "approved") {
+            approveApproval(token, approvalId, answer.comment, answer.option, ids)
+        } else {
+            rejectApproval(token, approvalId, answer.comment ?: "", ids)
+        }
+    }
 
     /** The notification policy, cut down to the caller's projects and their pipelines. */
     suspend fun notificationPolicy(token: String): NotificationPolicyDto =
