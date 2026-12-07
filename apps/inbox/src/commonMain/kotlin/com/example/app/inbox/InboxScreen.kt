@@ -45,6 +45,7 @@ import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.TriangleAlert
+import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
 import com.example.app.data.InboxActionDto
 import com.example.app.data.InboxItemDto
@@ -74,6 +75,7 @@ import com.example.app.ui.rememberApi
 import com.example.app.ui.rememberErrorText
 import cx.m42.superizer.kit.AppSections
 import cx.m42.superizer.kit.Button
+import cx.m42.superizer.kit.Chip
 import cx.m42.superizer.kit.ButtonSize
 import cx.m42.superizer.kit.ButtonVariant
 import cx.m42.superizer.kit.EmptyState
@@ -168,6 +170,8 @@ internal fun InboxScreen(
     // Dismissed rows are off the list until asked for. The count comes with every summary, so the
     // switch can exist without ever fetching them.
     var showDismissed by remember { mutableStateOf(false) }
+    // The chip picked above the list («Решения совета»); null — every group.
+    var groupFilter by remember { mutableStateOf<String?>(null) }
     var dismissedCount by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -381,6 +385,8 @@ internal fun InboxScreen(
 
             InboxTab.Actionable -> InboxList(
                 items = items?.scoped(projectScope),
+                selectedGroup = groupFilter,
+                onSelectGroup = { groupFilter = it },
                 error = error,
                 refreshing = refreshing,
                 showDismissed = showDismissed,
@@ -455,15 +461,9 @@ internal fun InboxScreen(
                                 submit(row) { api.rejectProposal(currentSession.token, id, revision) }
                             }
                         },
-                        onDecideApproval = { decision, comment ->
+                        onDecideApproval = { answer ->
                             row.approvalId?.let { id ->
-                                submit(row) {
-                                    if (decision == "approved") {
-                                        api.approveApproval(currentSession.token, id, comment)
-                                    } else {
-                                        api.rejectApproval(currentSession.token, id, comment ?: "")
-                                    }
-                                }
+                                submit(row) { api.answerApproval(currentSession.token, id, row.taskId, answer) }
                             }
                         },
                         onOpenNotify = { expand(row, "notify") },
@@ -500,6 +500,7 @@ internal fun InboxHeader(waiting: Int?) {
  * a retry when that first answer failed, and afterwards the list — which a failed refresh keeps,
  * saying in one line that it is not updating.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun InboxList(
     items: List<InboxItemDto>?,
@@ -514,8 +515,18 @@ internal fun InboxList(
     /** The row open in the wide window's right pane; null — none yet. Ignored on a phone, where rows open in place. */
     selectedId: String? = null,
     onSelect: (InboxItemDto) -> Unit = {},
+    /** The chip in force — a group key the server wrote on the rows; null shows every row. */
+    selectedGroup: String? = null,
+    onSelectGroup: (String?) -> Unit = {},
     row: @Composable (InboxItemDto) -> Unit,
 ) {
+    // Chips are counted from the very rows below them, never from a separate number, so a chip and
+    // the list it filters cannot disagree. A filter whose group has emptied out falls back to all.
+    val allItems = items
+    val groups = allItems.orEmpty().mapNotNull { it.group }.groupingBy { it.key }.eachCount()
+    val activeGroup = selectedGroup?.takeIf { it in groups }
+    @Suppress("NAME_SHADOWING")
+    val items = allItems?.let { list -> if (activeGroup == null) list else list.filter { it.group?.key == activeGroup } }
     if (items == null) {
         Page(PageWidth.Default, scroll = false) {
             InboxHeader(waiting = null)
@@ -533,6 +544,25 @@ internal fun InboxList(
         // rows, and a lazy list cannot sit inside a Panel's card.
         Page(PageWidth.Default, Modifier.testTag("inbox:list")) {
             InboxHeader(waiting = items.count { it.dismissedAt == null })
+
+            if (groups.size > 1) {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().testTag("inbox:groups"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Chip(strings.requestGroupAll, activeGroup == null, { onSelectGroup(null) }, count = allItems.orEmpty().size)
+                    allItems.orEmpty().mapNotNull { it.group }.distinctBy { it.key }.forEach { group ->
+                        Chip(
+                            group.label,
+                            activeGroup == group.key,
+                            { onSelectGroup(if (activeGroup == group.key) null else group.key) },
+                            modifier = Modifier.testTag("inbox:group-${group.key}"),
+                            count = groups[group.key],
+                        )
+                    }
+                }
+            }
 
             if (error != null) StaleNotice(message = error, onRetry = onRetry)
 
@@ -679,7 +709,7 @@ internal fun InboxRow(
     onApprove: (revision: Int, targetBranch: String?, commitMessage: String?) -> Unit = { _, _, _ -> },
     onReject: (revision: Int) -> Unit = {},
     /** The human gate: `approved`/`rejected` plus the text, which is mandatory for a rejection. */
-    onDecideApproval: (decision: String, comment: String?) -> Unit = { _, _ -> },
+    onDecideApproval: (ApprovalAnswer) -> Unit = {},
     /** The «пуш …» line's tap: the visible half of the swipe-right gesture. */
     onOpenNotify: (() -> Unit)? = null,
     /** Rendered in place of the entity's form when this row is expanded on its notification rules. */
@@ -872,8 +902,7 @@ internal fun InboxRow(
                         approval = approval,
                         busy = busy,
                         initialMode = initialMode?.takeIf { it == "approve" || it == "reject" },
-                        onApprove = { comment -> onDecideApproval("approved", comment) },
-                        onReject = { comment -> onDecideApproval("rejected", comment) },
+                        onDecide = onDecideApproval,
                     )
                     // The entity is gone: somebody dealt with it between the list and the tap.
                     else -> Text(

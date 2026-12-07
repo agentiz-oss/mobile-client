@@ -369,6 +369,21 @@ interface Strings {
     val approvalApprove: String
     val approvalReject: String
 
+    // ---------------------------------------------------------------- an agent's request
+    fun requestAskedBy(name: String): String
+    val requestAnswer: String
+    val requestAnswerExplain: String
+    val requestAnswerLabel: String
+    val requestCommentLabel: String
+    val requestPickOption: String
+    val requestRecommended: String
+    val requestAttachFile: String
+    val requestAttachVoice: String
+    val requestVoiceHint: String
+    fun requestAttached(count: Int): String
+    val requestClearFiles: String
+    val requestGroupAll: String
+
     // ---------------------------------------------------------------- notification settings
 
     val notificationsTitle: String
