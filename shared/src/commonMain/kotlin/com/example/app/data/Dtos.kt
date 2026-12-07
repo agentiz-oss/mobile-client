@@ -764,13 +764,6 @@ data class WorkerAlertsDto(
 data class InboxItemDto(
     val id: String,
     val kind: String = "",
-    /**
-     * The chip this row is counted under above the list — «Решения совета», «Ревью». Written by the
-     * server; null from a server that predates groups, and then the chips are simply not drawn.
-     */
-    val group: InboxGroupDto? = null,
-    /** What an agent asked, when the row is a structured request; null on every other row. */
-    val request: InboxRequestDto? = null,
     /** The catalogue type behind the kind — `interaction.created`, `proposal.waiting_review`, … */
     val activityType: String = "",
     val badge: String = "",
@@ -838,39 +831,10 @@ data class ApprovalDto(
     val decisionComment: String? = null,
     val decidedAt: String? = null,
     val createdAt: String? = null,
-    /** A structured request (an agent's question) — all empty on a plain «примите работу». */
-    val category: String? = null,
-    val askedBy: String? = null,
-    val question: String? = null,
-    val options: List<ApprovalOptionDto> = emptyList(),
-    val answerKinds: List<String> = emptyList(),
-) {
-    val isRequest: Boolean get() = !question.isNullOrBlank() || options.isNotEmpty() || answerKinds.isNotEmpty()
-}
+)
 
 @Serializable
 data class ApprovalLinkDto(val label: String = "", val url: String = "")
-
-/** One answer an agent offers to pick; [recommended] is the agent's own suggestion. */
-@Serializable
-data class ApprovalOptionDto(
-    val key: String = "",
-    val label: String = "",
-    val hint: String? = null,
-    val recommended: Boolean = false,
-)
-
-@Serializable
-data class InboxGroupDto(val key: String = "", val label: String = "")
-
-@Serializable
-data class InboxRequestDto(
-    val askedBy: String? = null,
-    val question: String? = null,
-    val options: List<ApprovalOptionDto> = emptyList(),
-    /** What may be attached to the answer: `text`, `files`, `voice` (an audio file, transcribed by the server). */
-    val answerKinds: List<String> = emptyList(),
-)
 
 @Serializable
 data class ApprovalsResponse(val data: List<ApprovalDto> = emptyList())
@@ -883,13 +847,7 @@ data class ApprovalResponse(val data: ApprovalDto? = null)
  * without it — because it is handed to the agent verbatim as its next instruction.
  */
 @Serializable
-data class DecideApprovalRequest(
-    val comment: String? = null,
-    /** The picked option of a structured request. */
-    val option: String? = null,
-    /** Files uploaded beforehand to the request's task (`POST /tasks/:id/attachments`). */
-    val attachmentIds: List<String> = emptyList(),
-)
+data class DecideApprovalRequest(val comment: String? = null)
 
 /**
  * The notification state of one row.

@@ -27,7 +27,6 @@ import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.BellOff
 import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
-import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
 import com.example.app.data.InboxActionDto
 import com.example.app.data.InboxItemDto
@@ -228,10 +227,13 @@ fun ActionRequiredSection(
                         submit(item) { api.rejectProposal(session.token, proposalId, revision) }
                     }
                 },
-                onDecideApproval = { answer ->
+                onDecideApproval = { decision, comment ->
                     val approvalId = item.approvalId
                     if (approvalId != null) {
-                        submit(item) { api.answerApproval(session.token, approvalId, item.taskId, answer) }
+                        submit(item) {
+                            if (decision == "approved") api.approveApproval(session.token, approvalId, comment)
+                            else api.rejectApproval(session.token, approvalId, comment ?: "")
+                        }
                     }
                 },
                 onOpenNotify = { expand(item, "notify") },
@@ -276,7 +278,7 @@ fun ActionRequiredCard(
     onApprove: (revision: Int, targetBranch: String?, commitMessage: String?) -> Unit = { _, _, _ -> },
     onReject: (revision: Int) -> Unit = {},
     /** The human gate: `approved`/`rejected` plus the text, which is mandatory for a rejection. */
-    onDecideApproval: (ApprovalAnswer) -> Unit = {},
+    onDecideApproval: (decision: String, comment: String?) -> Unit = { _, _ -> },
     onOpenNotify: (() -> Unit)? = null,
     notifyPanel: (@Composable () -> Unit)? = null,
 ) {
@@ -392,7 +394,8 @@ fun ActionRequiredCard(
                         approval = approval,
                         busy = busy,
                         initialMode = mode?.takeIf { it == "approve" || it == "reject" },
-                        onDecide = onDecideApproval,
+                        onApprove = { comment -> onDecideApproval("approved", comment) },
+                        onReject = { comment -> onDecideApproval("rejected", comment) },
                     )
                     else -> Text(strings.actionAlreadyDecided, variant = TextVariant.Muted, modifier = Modifier.testTag("action:decided"))
                 }

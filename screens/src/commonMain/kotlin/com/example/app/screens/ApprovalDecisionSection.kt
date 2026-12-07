@@ -20,13 +20,7 @@ import com.composables.icons.lucide.GitBranch
 import com.composables.icons.lucide.GitCommitHorizontal
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.UserCheck
-import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
-import com.example.app.platform.PickedFile
-import com.example.app.platform.rememberFilePicker
-import com.composables.icons.lucide.MessageSquare
-import com.composables.icons.lucide.Paperclip
-import cx.m42.superizer.kit.ChoiceTile
 import com.example.app.i18n.strings
 import com.example.app.ui.StatusIcon
 import cx.m42.superizer.kit.Button
@@ -74,10 +68,9 @@ fun ApprovalDecisionSection(
     busy: Boolean,
     /** Which half to open with — the card that opened this block already asked the question once. */
     initialMode: String? = null,
-    onDecide: (ApprovalAnswer) -> Unit,
+    onApprove: (comment: String?) -> Unit,
+    onReject: (comment: String) -> Unit,
 ) {
-    val onApprove: (String?) -> Unit = { onDecide(ApprovalAnswer("approved", it)) }
-    val onReject: (String) -> Unit = { onDecide(ApprovalAnswer("rejected", it)) }
     val uriHandler = LocalUriHandler.current
     if (approval.status != "pending") {
         Row(
@@ -103,11 +96,6 @@ fun ApprovalDecisionSection(
         mutableStateOf(initialMode?.takeIf { it == "approve" || it == "reject" })
     }
     var comment by remember(approval.id) { mutableStateOf("") }
-
-    if (approval.isRequest) {
-        RequestDecision(approval, busy, mode, { mode = it }, onDecide)
-        return
-    }
 
     Panel(
         modifier = Modifier.fillMaxWidth().testTag("approval:section"),
@@ -227,163 +215,6 @@ fun ApprovalDecisionSection(
                     variant = ButtonVariant.Outline,
                     enabled = !busy,
                     modifier = Modifier.testTag("approval:reject"),
-                )
-            }
-        }
-    }
-}
-
-/**
- * An agent's question to people — who asks, the question, the answers to pick from, and what may
- * go with the answer (text, files, a voice note as an audio file). Everything the server needs is
- * in one [ApprovalAnswer]; uploading the picked files is the API's job.
- *
- * Test tags: `request:section`, `request:asked-by`, `request:question`, `request:option-<key>`,
- * `request:answer`, `request:reject`, `request:comment`, `request:attach`, `request:attached`,
- * plus the shared `approval:submit` / `approval:back`.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RequestDecision(
-    approval: ApprovalDto,
-    busy: Boolean,
-    mode: String?,
-    onMode: (String?) -> Unit,
-    onDecide: (ApprovalAnswer) -> Unit,
-) {
-    val recommended = approval.options.firstOrNull { it.recommended }?.key
-    var option by remember(approval.id) { mutableStateOf(recommended) }
-    var comment by remember(approval.id) { mutableStateOf("") }
-    var files by remember(approval.id) { mutableStateOf<List<PickedFile>>(emptyList()) }
-    val picker = rememberFilePicker(onPicked = { picked -> if (!busy) files = files + picked })
-    val allowsFiles = approval.answerKinds.any { it == "files" || it == "voice" }
-
-    Panel(
-        modifier = Modifier.fillMaxWidth().testTag("request:section"),
-        title = approval.title.ifBlank { strings.approvalTitleFallback },
-        icon = Lucide.MessageSquare,
-        gap = Kit.spacing.md,
-    ) {
-        approval.askedBy?.takeIf { it.isNotBlank() }?.let {
-            Text(strings.requestAskedBy(it), variant = TextVariant.Muted, modifier = Modifier.testTag("request:asked-by"))
-        }
-        (approval.question ?: approval.message)?.takeIf { it.isNotBlank() }?.let {
-            Text(it, modifier = Modifier.testTag("request:question"))
-        }
-
-        when (mode) {
-            "approve" -> {
-                if (approval.options.isNotEmpty()) {
-                    Text(strings.requestPickOption, variant = TextVariant.Small)
-                    Column(verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm)) {
-                        approval.options.forEach { entry ->
-                            ChoiceTile(
-                                selected = option == entry.key,
-                                onClick = { if (!busy) option = entry.key },
-                                modifier = Modifier.fillMaxWidth().testTag("request:option-${entry.key}"),
-                                padding = Kit.spacing.md,
-                            ) {
-                                Column {
-                                    Text(entry.label)
-                                    val note = listOfNotNull(entry.hint, if (entry.recommended) strings.requestRecommended else null)
-                                    if (note.isNotEmpty()) Text(note.joinToString(" · "), variant = TextVariant.Muted)
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Text(strings.requestAnswerExplain, variant = TextVariant.Muted)
-                }
-                val label = if (approval.options.isEmpty()) strings.requestAnswerLabel else strings.requestCommentLabel
-                Field(label = label) {
-                    Input(
-                        value = comment,
-                        onValueChange = { comment = it },
-                        label = label,
-                        enabled = !busy,
-                        singleLine = false,
-                        minLines = 2,
-                        modifier = Modifier.testTag("request:comment"),
-                    )
-                }
-                if (allowsFiles) {
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-                        verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-                    ) {
-                        Button(
-                            text = if (approval.answerKinds.contains("files")) strings.requestAttachFile else strings.requestAttachVoice,
-                            onClick = { picker.pickFiles() },
-                            variant = ButtonVariant.Outline,
-                            size = ButtonSize.Sm,
-                            leadingIcon = Lucide.Paperclip,
-                            enabled = !busy,
-                            modifier = Modifier.testTag("request:attach"),
-                        )
-                        if (files.isNotEmpty()) {
-                            Pill(strings.requestAttached(files.size), Tone.Muted, modifier = Modifier.testTag("request:attached"))
-                            Button(
-                                text = strings.requestClearFiles,
-                                onClick = { files = emptyList() },
-                                variant = ButtonVariant.Ghost,
-                                size = ButtonSize.Sm,
-                                enabled = !busy,
-                            )
-                        }
-                    }
-                    if (approval.answerKinds.contains("voice")) Text(strings.requestVoiceHint, variant = TextVariant.Muted)
-                }
-                DecisionButtons(
-                    submit = if (busy) strings.sending else strings.approvalApproveSubmit,
-                    busy = busy,
-                    submitEnabled = !busy && if (approval.options.isNotEmpty()) option != null
-                        else comment.isNotBlank() || files.isNotEmpty(),
-                    onSubmit = {
-                        onDecide(ApprovalAnswer("approved", comment.trim().takeIf { it.isNotBlank() }, option, files))
-                    },
-                    onBack = { onMode(null) },
-                    tagPrefix = "approval",
-                )
-            }
-
-            "reject" -> {
-                Field(label = strings.approvalRemarksLabel) {
-                    Input(
-                        value = comment,
-                        onValueChange = { comment = it },
-                        label = strings.approvalRemarksLabel,
-                        enabled = !busy,
-                        singleLine = false,
-                        minLines = 3,
-                        modifier = Modifier.testTag("request:comment"),
-                    )
-                }
-                DecisionButtons(
-                    submit = if (busy) strings.sending else strings.approvalRejectSubmit,
-                    busy = busy,
-                    submitEnabled = !busy && comment.isNotBlank(),
-                    onSubmit = { onDecide(ApprovalAnswer("rejected", comment.trim())) },
-                    onBack = { onMode(null) },
-                    tagPrefix = "approval",
-                )
-            }
-
-            else -> FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-            ) {
-                Button(
-                    text = strings.requestAnswer,
-                    onClick = { onMode("approve") },
-                    enabled = !busy,
-                    modifier = Modifier.testTag("request:answer"),
-                )
-                Button(
-                    text = strings.approvalReject,
-                    onClick = { onMode("reject") },
-                    variant = ButtonVariant.Outline,
-                    enabled = !busy,
-                    modifier = Modifier.testTag("request:reject"),
                 )
             }
         }

@@ -8,9 +8,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.v2.runComposeUiTest
-import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
-import com.example.app.data.ApprovalOptionDto
 import com.example.app.data.InboxActionDto
 import com.example.app.data.InboxItemDto
 import com.example.app.data.InboxNotifyDto
@@ -187,7 +185,8 @@ class DecisionBlocksTest : RussianDecisionTest() {
                 ApprovalDecisionSection(
                     approval = ApprovalDto(id = "a1", title = "Принять работу", runVerdict = "fail", runVerdictReason = "тесты красные"),
                     busy = false,
-                    onDecide = { if (it.decision == "approved") approved = true else rejected = it.comment },
+                    onApprove = { approved = true },
+                    onReject = { rejected = it },
                 )
             }
         }
@@ -210,7 +209,8 @@ class DecisionBlocksTest : RussianDecisionTest() {
                     approval = ApprovalDto(id = "a1"),
                     busy = false,
                     initialMode = "approve",
-                    onDecide = { comment = it.comment },
+                    onApprove = { comment = it },
+                    onReject = {},
                 )
             }
         }
@@ -222,44 +222,13 @@ class DecisionBlocksTest : RussianDecisionTest() {
                 ApprovalDecisionSection(
                     approval = ApprovalDto(id = "a2", status = "approved"),
                     busy = false,
-                    onDecide = {},
+                    onApprove = {},
+                    onReject = {},
                 )
             }
         }
         onNodeWithTag("approval:decided").assertExists()
         onNodeWithTag("approval:approve").assertDoesNotExist()
-    }
-
-    @Test
-    fun `an agent's request is answered with a picked option and a comment`() = runComposeUiTest {
-        var answer: ApprovalAnswer? = null
-        setContent {
-            KitTheme {
-                ApprovalDecisionSection(
-                    approval = ApprovalDto(
-                        id = "r1",
-                        title = "Тариф пилота",
-                        askedBy = "Директор",
-                        question = "Какой тариф ставим в КП?",
-                        options = listOf(
-                            ApprovalOptionDto(key = "a", label = "29 000 ₽", recommended = true),
-                            ApprovalOptionDto(key = "b", label = "49 000 ₽"),
-                        ),
-                        answerKinds = listOf("text", "voice"),
-                    ),
-                    busy = false,
-                    onDecide = { answer = it },
-                )
-            }
-        }
-        onNodeWithTag("request:asked-by").assertExists()
-        onNodeWithTag("request:question").assertTextEquals("Какой тариф ставим в КП?")
-        onNodeWithTag("request:answer").performClick()
-        onNodeWithTag("request:attach").assertExists()
-        onNodeWithTag("request:option-b").performClick()
-        onNodeWithTag("request:comment").performTextInput("с НДС")
-        onNodeWithTag("approval:submit").assertIsEnabled().performClick()
-        assertEquals(ApprovalAnswer("approved", "с НДС", "b"), answer)
     }
 
     private fun question(schema: String) = InteractionDto(
