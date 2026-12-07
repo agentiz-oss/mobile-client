@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    What the attachments FileProvider may hand to another app: the staged copies under
+    cacheDir/attachments (MediaFiles.android.kt) and nothing else of this app's storage.
+-->
+<paths>
+    <cache-path name="attachments" path="attachments/" />
+</paths>

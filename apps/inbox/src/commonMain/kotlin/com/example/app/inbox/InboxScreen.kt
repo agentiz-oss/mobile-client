@@ -47,6 +47,7 @@ import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.TriangleAlert
 import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
+import com.example.app.data.AttachmentDto
 import com.example.app.data.InboxActionDto
 import com.example.app.data.InboxItemDto
 import com.example.app.data.InteractionDto
@@ -466,6 +467,10 @@ internal fun InboxScreen(
                                 submit(row) { api.answerApproval(currentSession.token, id, row.taskId, answer) }
                             }
                         },
+                        // An agent's files on its request belong to the row's task.
+                        fetchFile = row.taskId?.let { taskId ->
+                            { file: AttachmentDto -> api.downloadAttachment(currentSession.token, file.taskId ?: taskId, file.id) }
+                        },
                         onOpenNotify = { expand(row, "notify") },
                         notifyPanel = {
                             InboxNotifySection(
@@ -710,6 +715,8 @@ internal fun InboxRow(
     onReject: (revision: Int) -> Unit = {},
     /** The human gate: `approved`/`rejected` plus the text, which is mandatory for a rejection. */
     onDecideApproval: (ApprovalAnswer) -> Unit = {},
+    /** Downloads one of the files an agent attached to its request; null hides them. */
+    fetchFile: (suspend (AttachmentDto) -> ByteArray)? = null,
     /** The «пуш …» line's tap: the visible half of the swipe-right gesture. */
     onOpenNotify: (() -> Unit)? = null,
     /** Rendered in place of the entity's form when this row is expanded on its notification rules. */
@@ -902,6 +909,8 @@ internal fun InboxRow(
                         approval = approval,
                         busy = busy,
                         initialMode = initialMode?.takeIf { it == "approve" || it == "reject" },
+                        files = item.request?.files.orEmpty().ifEmpty { approval.files },
+                        fetchFile = fetchFile,
                         onDecide = onDecideApproval,
                     )
                     // The entity is gone: somebody dealt with it between the list and the tap.

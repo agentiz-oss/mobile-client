@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -144,7 +143,9 @@ fun TaskDetailScreen(scope: FrameScope) {
     var answeringId by remember(taskId) { mutableStateOf<String?>(null) }
     // Attachment bytes already fetched, keyed by attachment id. The screen re-polls every two
     // seconds while a run is active, so without this every tick would re-download every thumbnail.
-    val attachmentBytes = remember(taskId) { mutableStateMapOf<String, ByteArray>() }
+    val attachmentLoader = rememberAttachmentLoader(taskId, describe = errorText) { attachment ->
+        api.downloadAttachment(session.token, taskId, attachment.id)
+    }
     var uploadLabel by remember(taskId) { mutableStateOf<String?>(null) }
     var viewing by remember(taskId) { mutableStateOf<AttachmentDto?>(null) }
     // Files chosen for the comment being written, not yet sent: they travel with it on "send", so
@@ -239,18 +240,6 @@ fun TaskDetailScreen(scope: FrameScope) {
         scope.host.refreshSummary()
     }
 
-    /** Bytes for one attachment, downloaded once and then served from memory. */
-    suspend fun attachmentBytesOf(attachment: AttachmentDto): ByteArray? {
-        attachmentBytes[attachment.id]?.let { return it }
-        return try {
-            api.downloadAttachment(session.token, taskId, attachment.id).also { attachmentBytes[attachment.id] = it }
-        } catch (_: Throwable) {
-            // A missing or unreadable file is a thumbnail that falls back to its glyph, never an
-            // error over the whole task.
-            null
-        }
-    }
-
     /** The picker's result goes into the draft, not to the server — see [commentFiles]. */
     fun stagePicked(files: List<PickedFile>) {
         if (busy) return
@@ -259,7 +248,7 @@ fun TaskDetailScreen(scope: FrameScope) {
 
     fun deleteAttachment(attachment: AttachmentDto) = act(BusyAction.Delete) {
         api.deleteAttachment(session.token, taskId, attachment.id)
-        attachmentBytes.remove(attachment.id)
+        attachmentLoader.forget(attachment.id)
         if (viewing?.id == attachment.id) viewing = null
     }
 
@@ -404,7 +393,8 @@ fun TaskDetailScreen(scope: FrameScope) {
                                 AttachmentGallery(
                                     attachments = current.attachments,
                                     onOpen = { viewing = it },
-                                    loadBytes = ::attachmentBytesOf,
+                                    // A failure is the card's glyph, never an error over the task.
+                                    loadBytes = attachmentLoader::bytesOf,
                                 )
                             }
                         }
@@ -512,16 +502,15 @@ fun TaskDetailScreen(scope: FrameScope) {
         }
 
         viewing?.let { attachment ->
-            // The bytes are already in the cache whenever a thumbnail rendered; a non-image opens the
-            // viewer with null and gets the "cannot show" message instead of a blank screen.
+            // The bytes are already in the loader whenever a thumbnail rendered; a video or a
+            // document is fetched when the viewer opens.
             AttachmentViewer(
                 attachment = attachment,
-                bytes = attachmentBytes[attachment.id],
+                loader = attachmentLoader,
                 busy = busy,
                 onDelete = { deleteAttachment(attachment) },
                 onClose = { viewing = null },
             )
-            LaunchedEffect(attachment.id) { attachmentBytesOf(attachment) }
         }
     }
 }

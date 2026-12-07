@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            Shares a task's attachment with another app (MediaFiles.android.kt): the chooser gets a
+            content:// Uri with a one-off read grant instead of a path no other app may open.
+            Declared in this library so the code and the provider it relies on travel together;
+            the authority suffix is spelled the same in that file.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.agentiz.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/agentiz_file_paths" />
+        </provider>
+    </application>
+
+</manifest>

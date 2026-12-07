@@ -36,11 +36,16 @@ import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Paperclip
+import com.composables.icons.lucide.Play
+import com.composables.icons.lucide.Share
 import com.composables.icons.lucide.Trash2
 import com.composables.icons.lucide.X
 import com.example.app.data.AttachmentDto
 import com.example.app.i18n.strings
+import com.example.app.platform.LocalMediaFile
 import com.example.app.platform.PickedFile
+import com.example.app.platform.VideoPlayer
+import com.example.app.platform.rememberMediaFiles
 import cx.m42.superizer.kit.Button
 import cx.m42.superizer.kit.ButtonSize
 import cx.m42.superizer.kit.ButtonVariant
@@ -76,7 +81,7 @@ private val THUMB_HEIGHT = 96.dp
  *
  * Tags: `attachment:gallery`, `attachment:card-<id>`; inside a card `attachment:thumb-loading-<id>`
  * while an image's bytes are on the wire and `attachment:glyph-<id>` for the stand-in of a file with
- * no picture.
+ * no picture (a video's is a play glyph).
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -141,7 +146,7 @@ private fun AttachmentCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = formatBytes(attachment.sizeBytes), style = Kit.textStyles.caption, color = Kit.colors.mutedForeground)
+            Text(text = sizeLabel(attachment) ?: "—", style = Kit.textStyles.caption, color = Kit.colors.mutedForeground)
         }
     }
 }
@@ -194,7 +199,14 @@ private fun FileGlyph(attachment: AttachmentDto) {
         verticalArrangement = Arrangement.spacedBy(Kit.spacing.xs),
     ) {
         Icon(
-            if (attachment.isImage) Lucide.Image else Lucide.FileText,
+            when {
+                attachment.isImage -> Lucide.Image
+                // A recording gets the glyph of what tapping it does, not a frame: decoding a
+                // poster frame means downloading the whole file, which for a worker's recording
+                // is a trip to the worker per card.
+                attachment.isVideo -> Lucide.Play
+                else -> Lucide.FileText
+            },
             contentDescription = null,
             size = 28.dp,
             tint = Kit.colors.mutedForeground,
@@ -290,33 +302,54 @@ fun AttachmentStaging(
  * promise at thumbnail size. That is also why «Удалить» acts at once here instead of asking again —
  * this dialog is the question.
  *
- * The kit's dialog: a sheet on a phone, a centred card in a wider window. Draw it only while a file
- * is open; it covers the window by itself.
+ * Images render here; a video plays in the platform's own player ([VideoPlayer]); anything else
+ * says it cannot be shown. Whatever it is, «Поделиться» hands the file to the system share sheet —
+ * which is how a screenshot an agent made reaches a chat with the people who decide about it.
  *
- * Tags: `attachment:viewer-image`, `attachment:viewer-loading`, `attachment:viewer-unviewable`,
- * `attachment:delete`, `attachment:close`.
+ * A file that lives on a worker may take half a minute to arrive (the server fetches it first), so
+ * its loading state says so instead of a bare skeleton, and a worker that is offline is the
+ * server's message with a retry, never a broken picture.
+ *
+ * The kit's dialog: a sheet on a phone, a centred card in a wider window. Draw it only while a file
+ * is open; it covers the window by itself. [onDelete] null means the reader may look but not
+ * remove — an agent's files on its question are not the inbox's to delete.
+ *
+ * Tags: `attachment:viewer-image`, `attachment:viewer-video`, `attachment:viewer-loading`,
+ * `attachment:viewer-worker-loading`, `attachment:viewer-failed`, `attachment:retry`,
+ * `attachment:viewer-unviewable`, `attachment:share`, `attachment:delete`, `attachment:close`.
  */
 @Composable
 fun AttachmentViewer(
     attachment: AttachmentDto,
-    bytes: ByteArray?,
+    load: AttachmentLoad,
     busy: Boolean,
-    onDelete: () -> Unit,
+    onRetry: () -> Unit,
+    onDelete: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
+    val bytes = (load as? AttachmentLoad.Loaded)?.bytes
     val bitmap = remember(attachment.id, bytes) {
-        bytes?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
+        if (attachment.isVideo) null else bytes?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() }
     }
+    val media = rememberMediaFiles()
+    // Staged as soon as the bytes are here: the player needs a file, and so does the share sheet —
+    // and a share that first spent a second writing would read as a button that did nothing.
+    var staged by remember(attachment.id, bytes) { mutableStateOf<LocalMediaFile?>(null) }
+    LaunchedEffect(attachment.id, bytes) {
+        if (bytes != null) staged = media.stage(attachment.id, attachment.fileName, attachment.mimeType, bytes)
+    }
+
     Dialog(
         onDismiss = onClose,
         title = attachment.fileName,
-        description = formatBytes(attachment.sizeBytes),
+        description = sizeLabel(attachment),
         width = 720.dp,
         closeLabel = strings.close,
         footer = {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
             ) {
                 Button(
                     text = strings.close,
@@ -326,36 +359,123 @@ fun AttachmentViewer(
                     enabled = !busy,
                 )
                 Button(
-                    text = if (busy) strings.attachmentDeleting else strings.attachmentDelete,
-                    onClick = onDelete,
-                    modifier = Modifier.testTag("attachment:delete"),
-                    variant = ButtonVariant.Destructive,
-                    enabled = !busy,
-                    loading = busy,
-                    leadingIcon = Lucide.Trash2,
+                    text = strings.attachmentShare,
+                    onClick = { staged?.let(media::share) },
+                    modifier = Modifier.testTag("attachment:share"),
+                    variant = ButtonVariant.Outline,
+                    enabled = staged != null,
+                    leadingIcon = Lucide.Share,
                 )
+                if (onDelete != null) {
+                    Button(
+                        text = if (busy) strings.attachmentDeleting else strings.attachmentDelete,
+                        onClick = onDelete,
+                        modifier = Modifier.testTag("attachment:delete"),
+                        variant = ButtonVariant.Destructive,
+                        enabled = !busy,
+                        loading = busy,
+                        leadingIcon = Lucide.Trash2,
+                    )
+                }
             }
         },
     ) {
-        when {
-            bitmap != null -> Image(
-                bitmap = bitmap,
-                contentDescription = attachment.fileName,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxWidth().clip(Kit.shapes.md).testTag("attachment:viewer-image"),
-            )
-            bytes == null -> Skeleton(Modifier.fillMaxWidth().height(200.dp).testTag("attachment:viewer-loading"))
-            // A file the app cannot render still deserves an answer: it is on the server and the
-            // agent will get it, which is the only thing the reader actually needs to know.
-            else -> Text(
-                text = strings.attachmentUnviewable,
-                variant = TextVariant.Muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(vertical = Kit.spacing.xl).testTag("attachment:viewer-unviewable"),
-            )
+        when (load) {
+            is AttachmentLoad.Failed -> AttachmentFailed(load, onRetry)
+            is AttachmentLoad.Loaded -> when {
+                bitmap != null -> Image(
+                    bitmap = bitmap,
+                    contentDescription = attachment.fileName,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().clip(Kit.shapes.md).testTag("attachment:viewer-image"),
+                )
+                attachment.isVideo -> {
+                    val file = staged
+                    if (file != null) {
+                        Box(Modifier.fillMaxWidth().testTag("attachment:viewer-video")) { VideoPlayer(file) }
+                    } else {
+                        Skeleton(Modifier.fillMaxWidth().height(200.dp).testTag("attachment:viewer-loading"))
+                    }
+                }
+                // A file the app cannot render still deserves an answer: it is on the server and the
+                // agent will get it, which is the only thing the reader actually needs to know.
+                else -> Text(
+                    text = strings.attachmentUnviewable,
+                    variant = TextVariant.Muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = Kit.spacing.xl).testTag("attachment:viewer-unviewable"),
+                )
+            }
+            else -> if (attachment.awaitsWorker) {
+                // Half a minute of skeleton reads as a hang; naming the trip makes it a wait.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .testTag("attachment:viewer-worker-loading"),
+                    horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Spinner(size = 16.dp)
+                    Text(text = strings.attachmentFromWorker, variant = TextVariant.Muted)
+                }
+            } else {
+                Skeleton(Modifier.fillMaxWidth().height(200.dp).testTag("attachment:viewer-loading"))
+            }
         }
     }
 }
+
+/**
+ * The viewer bound to a screen's [AttachmentLoader]: asks for the bytes when it opens and draws
+ * whatever state they are in.
+ */
+@Composable
+fun AttachmentViewer(
+    attachment: AttachmentDto,
+    loader: AttachmentLoader,
+    busy: Boolean = false,
+    onDelete: (() -> Unit)? = null,
+    onClose: () -> Unit,
+) {
+    LaunchedEffect(attachment.id) { loader.request(attachment) }
+    AttachmentViewer(
+        attachment = attachment,
+        load = loader.state(attachment),
+        busy = busy,
+        onRetry = { loader.retry(attachment) },
+        onDelete = onDelete,
+        onClose = onClose,
+    )
+}
+
+/** A download that failed: what happened, in the server's words, and the way to ask again. */
+@Composable
+private fun AttachmentFailed(load: AttachmentLoad.Failed, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = Kit.spacing.lg).testTag("attachment:viewer-failed"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
+    ) {
+        Text(
+            text = if (load.workerUnavailable) strings.attachmentWorkerUnavailable else strings.attachmentLoadFailed,
+            variant = TextVariant.Small,
+            color = Tone.Warn.textColor(),
+            textAlign = TextAlign.Center,
+        )
+        Text(text = load.message, variant = TextVariant.Muted, textAlign = TextAlign.Center)
+        Button(
+            text = strings.retry,
+            onClick = onRetry,
+            variant = ButtonVariant.Outline,
+            size = ButtonSize.Sm,
+            modifier = Modifier.testTag("attachment:retry"),
+        )
+    }
+}
+
+/** The size the way a person says it, or null while a worker file's size is not known yet. */
+private fun sizeLabel(attachment: AttachmentDto): String? = attachment.knownSizeBytes?.let(::formatBytes)
 
 /**
  * The family a file with no picture is labelled by — by family, not by extension list. Latin on

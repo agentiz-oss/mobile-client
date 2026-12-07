@@ -3,6 +3,8 @@ package com.example.app.data
 import com.example.app.i18n.strings
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
@@ -35,6 +37,9 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
     private val client = HttpClient {
         // Handle error status codes ourselves so we can surface the server's message.
         expectSuccess = false
+        // No defaults: every other call keeps its engine's timeouts exactly as before. Installed
+        // only so a single request (an attachment fetched from a worker) can ask for longer ones.
+        install(HttpTimeout)
         install(ContentNegotiation) {
             json(Json {
                 ignoreUnknownKeys = true
@@ -285,13 +290,25 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
             setBody(bytes)
         }.decodeOrThrow<AttachmentResponse>().data
 
-    /** The bytes of one attachment — what the thumbnail and the full-screen viewer both render. */
+    /**
+     * The bytes of one attachment — what the thumbnail and the full-screen viewer both render.
+     *
+     * A file that lives on a worker may not be on the server yet, and then the server fetches it
+     * from the worker before it answers — up to half a minute of silence on the socket. The engines'
+     * own idle timeouts (OkHttp: 10 s) would cut that off, so this call carries its own, longer ones.
+     * A worker that is offline or refuses comes back as 502/504 with the server's `message`, which is
+     * what the exception carries; the status alone says nothing a person could act on.
+     */
     suspend fun downloadAttachment(token: String, taskId: String, attachmentId: String): ByteArray {
         val response = client.get("$root/tasks/$taskId/attachments/$attachmentId") {
             bearerAuth(token)
+            // The idle gap only: a long recording on a slow connection may take minutes in
+            // total, and that is a transfer making progress, not a hang.
+            timeout { socketTimeoutMillis = ATTACHMENT_IDLE_TIMEOUT_MS }
         }
         if (!response.status.isSuccess()) {
-            throw ApiException(response.status.value, strings.fileUploadFailed(response.status.value))
+            val serverMessage = runCatching { response.body<ErrorResponse>().message }.getOrNull()?.takeIf { it.isNotBlank() }
+            throw ApiException(response.status.value, serverMessage ?: strings.fileUploadFailed(response.status.value))
         }
         return response.readRawBytes()
     }
@@ -513,5 +530,8 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
 
     companion object {
         const val BASE_PATH = "/api/agentiz/mobile/v1"
+
+        /** A worker fetch is promised within ~30 s of silence; the rest is headroom. */
+        private const val ATTACHMENT_IDLE_TIMEOUT_MS = 90_000L
     }
 }

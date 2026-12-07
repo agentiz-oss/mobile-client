@@ -22,6 +22,7 @@ import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.UserCheck
 import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
+import com.example.app.data.AttachmentDto
 import com.example.app.platform.PickedFile
 import com.example.app.platform.rememberFilePicker
 import com.composables.icons.lucide.MessageSquare
@@ -74,6 +75,14 @@ fun ApprovalDecisionSection(
     busy: Boolean,
     /** Which half to open with — the card that opened this block already asked the question once. */
     initialMode: String? = null,
+    /**
+     * What the agent attached for people to look at — screenshots, recordings of the variants it
+     * asks about. The inbox passes its row's `request.files`; an approval that carries them itself
+     * is the fallback.
+     */
+    files: List<AttachmentDto> = approval.files,
+    /** Downloads one of [files]; null means they cannot be fetched here, and then they are not shown. */
+    fetchFile: (suspend (AttachmentDto) -> ByteArray)? = null,
     onDecide: (ApprovalAnswer) -> Unit,
 ) {
     val onApprove: (String?) -> Unit = { onDecide(ApprovalAnswer("approved", it)) }
@@ -104,8 +113,12 @@ fun ApprovalDecisionSection(
     }
     var comment by remember(approval.id) { mutableStateOf("") }
 
+    val attachedFiles: @Composable () -> Unit = {
+        if (fetchFile != null && files.isNotEmpty()) RequestFiles(approval.id, files, fetchFile)
+    }
+
     if (approval.isRequest) {
-        RequestDecision(approval, busy, mode, { mode = it }, onDecide)
+        RequestDecision(approval, busy, mode, { mode = it }, attachedFiles, onDecide)
         return
     }
 
@@ -132,6 +145,7 @@ fun ApprovalDecisionSection(
         approval.message?.takeIf { it.isNotBlank() }?.let { message ->
             Text(message, modifier = Modifier.testTag("approval:message"))
         }
+        attachedFiles()
         // Only for a `fail`: on a `pass` this is the agent explaining why it is happy, which is
         // prose, and prose does not belong on the surface where a decision is made.
         approval.runVerdictReason?.takeIf { it.isNotBlank() && approval.runVerdict == "fail" }?.let { reason ->
@@ -249,6 +263,7 @@ private fun RequestDecision(
     busy: Boolean,
     mode: String?,
     onMode: (String?) -> Unit,
+    attachedFiles: @Composable () -> Unit,
     onDecide: (ApprovalAnswer) -> Unit,
 ) {
     val recommended = approval.options.firstOrNull { it.recommended }?.key
@@ -270,6 +285,9 @@ private fun RequestDecision(
         (approval.question ?: approval.message)?.takeIf { it.isNotBlank() }?.let {
             Text(it, modifier = Modifier.testTag("request:question"))
         }
+        // Above the options: the variants are what the question is about, and a person picks one
+        // after looking, not before.
+        attachedFiles()
 
         when (mode) {
             "approve" -> {
@@ -425,5 +443,28 @@ internal fun DecisionButtons(
             enabled = !busy,
             modifier = Modifier.testTag("$tagPrefix:back"),
         )
+    }
+}
+
+/**
+ * The agent's files on its question, as the task screen shows a task's: a strip of cards, and the
+ * same viewer on a tap — with «Поделиться», because a variant is often decided in a chat with
+ * other people, and without «Удалить», because these are the agent's.
+ *
+ * Tags: `request:files`, plus the gallery's and the viewer's own.
+ */
+@Composable
+private fun RequestFiles(
+    approvalId: String,
+    files: List<AttachmentDto>,
+    fetchFile: suspend (AttachmentDto) -> ByteArray,
+) {
+    val loader = rememberAttachmentLoader(approvalId, fetch = fetchFile)
+    var viewing by remember(approvalId) { mutableStateOf<AttachmentDto?>(null) }
+    Column(modifier = Modifier.fillMaxWidth().testTag("request:files")) {
+        AttachmentGallery(attachments = files, onOpen = { viewing = it }, loadBytes = loader::bytesOf)
+    }
+    viewing?.let { attachment ->
+        AttachmentViewer(attachment = attachment, loader = loader, onClose = { viewing = null })
     }
 }

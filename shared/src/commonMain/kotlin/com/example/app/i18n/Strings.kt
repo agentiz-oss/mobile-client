@@ -186,6 +186,21 @@ interface Strings {
     val attachmentDeleting: String
     val attachmentUnviewable: String
 
+    /** The viewer's button that hands the file to the system share sheet (a save dialog on desktop). */
+    val attachmentShare: String
+
+    /** The button on a video's poster where the platform plays it outside the app's own screen. */
+    val attachmentPlayVideo: String
+
+    /** While the server is still fetching a file from the worker that produced it — may take ~30 s. */
+    val attachmentFromWorker: String
+
+    /** The heading over the server's own message when the worker is offline or refused the file. */
+    val attachmentWorkerUnavailable: String
+
+    /** The heading over the server's message when an ordinary download failed. */
+    val attachmentLoadFailed: String
+
     /** Progress while several files go up one request at a time. */
     fun attachmentUploading(index: Int, total: Int, fileName: String): String
 

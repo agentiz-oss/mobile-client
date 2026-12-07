@@ -330,9 +330,38 @@ data class AttachmentDto(
     val sizeBytes: Long = 0,
     val uploadedByName: String? = null,
     val createdAt: String? = null,
+    /**
+     * `"worker"` for a file that lives on a worker machine (a screenshot or a recording an agent
+     * produced there); absent for an ordinary upload. Its bytes come through the same download
+     * endpoint, but the server may first have to fetch them from the worker — up to ~30 s, or a
+     * 502/504 with a message when the worker is offline.
+     */
+    val source: String? = null,
+    /** For a worker file: whether the server holds its bytes right now. Absent on an upload. */
+    val available: Boolean? = null,
+    /**
+     * The task the file belongs to, when the server names it. Rows inside a task already know their
+     * task; files riding an inbox request belong to that row's task.
+     */
+    val taskId: String? = null,
 ) {
     /** Whether the app can render this inline as a thumbnail rather than as a file row. */
     val isImage: Boolean get() = mimeType?.startsWith("image/") == true
+
+    /** A recording: no thumbnail, a play glyph, and the platform's own player in the viewer. */
+    val isVideo: Boolean get() = mimeType?.startsWith("video/") == true
+
+    /** Lives on a worker; see [source]. */
+    val fromWorker: Boolean get() = source == "worker"
+
+    /** Whether opening it means a trip to the worker first — the slow path the viewer explains. */
+    val awaitsWorker: Boolean get() = fromWorker && available != true
+
+    /**
+     * Null when the size is not known yet: a worker file reports 0 until the server fetched it
+     * once, and "0 B" would read as an empty file.
+     */
+    val knownSizeBytes: Long? get() = if (fromWorker && sizeBytes <= 0) null else sizeBytes
 }
 
 @Serializable
@@ -844,6 +873,12 @@ data class ApprovalDto(
     val question: String? = null,
     val options: List<ApprovalOptionDto> = emptyList(),
     val answerKinds: List<String> = emptyList(),
+    /**
+     * Files the agent attached to its question (screenshots, recordings of the variants it asks
+     * about). Not part of the contract the server promised for this DTO — that is
+     * [InboxRequestDto.files] — read here only so a server that adds it here too is honoured.
+     */
+    val files: List<AttachmentDto> = emptyList(),
 ) {
     val isRequest: Boolean get() = !question.isNullOrBlank() || options.isNotEmpty() || answerKinds.isNotEmpty()
 }
@@ -870,6 +905,11 @@ data class InboxRequestDto(
     val options: List<ApprovalOptionDto> = emptyList(),
     /** What may be attached to the answer: `text`, `files`, `voice` (an audio file, transcribed by the server). */
     val answerKinds: List<String> = emptyList(),
+    /**
+     * The agent's own files for this request — what it is asking people to look at. They belong to
+     * the inbox row's task (`InboxItemDto.taskId`). Absent from a server that predates them.
+     */
+    val files: List<AttachmentDto> = emptyList(),
 )
 
 @Serializable

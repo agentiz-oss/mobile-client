@@ -148,6 +148,11 @@ object StringsEn : Strings {
     override val attachmentDeleting = "Deleting…"
     override val attachmentUnviewable =
         "This file cannot be shown in the app, but it is attached to the task."
+    override val attachmentShare = "Share"
+    override val attachmentPlayVideo = "Play video"
+    override val attachmentFromWorker = "Fetching the file from the worker…"
+    override val attachmentWorkerUnavailable = "The worker did not hand over the file"
+    override val attachmentLoadFailed = "Could not load the file"
 
     override fun attachmentUploading(index: Int, total: Int, fileName: String) =
         "Uploading $index of $total: $fileName"

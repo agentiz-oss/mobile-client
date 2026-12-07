@@ -29,6 +29,7 @@ import com.composables.icons.lucide.Clock
 import com.composables.icons.lucide.Lucide
 import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
+import com.example.app.data.AttachmentDto
 import com.example.app.data.InboxActionDto
 import com.example.app.data.InboxItemDto
 import com.example.app.data.InteractionDto
@@ -209,6 +210,9 @@ fun ActionRequiredSection(
                 proposal = if (open) proposal else null,
                 approval = if (open) approval else null,
                 mode = if (open) expandedMode else null,
+                fetchFile = item.taskId?.let { taskId ->
+                    { file: AttachmentDto -> api.downloadAttachment(session.token, file.taskId ?: taskId, file.id) }
+                },
                 onAction = { action -> act(item, action) },
                 onAnswer = { answerAction, content ->
                     val interactionId = item.interactionId
@@ -277,6 +281,8 @@ fun ActionRequiredCard(
     onReject: (revision: Int) -> Unit = {},
     /** The human gate: `approved`/`rejected` plus the text, which is mandatory for a rejection. */
     onDecideApproval: (ApprovalAnswer) -> Unit = {},
+    /** Downloads one of the files an agent attached to its request; null hides them. */
+    fetchFile: (suspend (AttachmentDto) -> ByteArray)? = null,
     onOpenNotify: (() -> Unit)? = null,
     notifyPanel: (@Composable () -> Unit)? = null,
 ) {
@@ -392,6 +398,8 @@ fun ActionRequiredCard(
                         approval = approval,
                         busy = busy,
                         initialMode = mode?.takeIf { it == "approve" || it == "reject" },
+                        files = item.request?.files.orEmpty().ifEmpty { approval.files },
+                        fetchFile = fetchFile,
                         onDecide = onDecideApproval,
                     )
                     else -> Text(strings.actionAlreadyDecided, variant = TextVariant.Muted, modifier = Modifier.testTag("action:decided"))

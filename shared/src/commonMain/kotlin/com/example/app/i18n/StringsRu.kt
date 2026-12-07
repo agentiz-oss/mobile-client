@@ -138,6 +138,11 @@ object StringsRu : Strings {
     override val attachmentDeleting = "Удаление…"
     override val attachmentUnviewable =
         "Этот файл нельзя показать в приложении, но он прикреплён к задаче."
+    override val attachmentShare = "Поделиться"
+    override val attachmentPlayVideo = "Смотреть видео"
+    override val attachmentFromWorker = "Файл едет с воркера…"
+    override val attachmentWorkerUnavailable = "Воркер не отдал файл"
+    override val attachmentLoadFailed = "Не удалось загрузить файл"
 
     override fun attachmentUploading(index: Int, total: Int, fileName: String) =
         "Загрузка $index из $total: $fileName"
