@@ -6,7 +6,11 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.v2.runComposeUiTest
 import com.example.app.data.ApiException
 import com.example.app.data.ApprovalDto
@@ -180,5 +184,77 @@ class AttachmentViewerTest : RussianDecisionTest() {
         }
         onNodeWithTag("request:question").assertTextEquals("?")
         onNodeWithTag("request:files").assertDoesNotExist()
+    }
+
+    @Test
+    fun `the viewer opens on the tapped file of a strip and a swipe goes to the next one`() = runComposeUiTest {
+        val files = listOf(
+            AttachmentDto(id = "a", fileName = "a.log", mimeType = "text/plain", sizeBytes = 5),
+            AttachmentDto(id = "b", fileName = "b.log", mimeType = "text/plain", sizeBytes = 5),
+            AttachmentDto(id = "c", fileName = "c.log", mimeType = "text/plain", sizeBytes = 5),
+        )
+        setContent {
+            KitTheme {
+                val loader = rememberAttachmentLoader("t") { file -> "file ${file.id}".encodeToByteArray() }
+                AttachmentViewer(attachments = files, initial = files[1], loader = loader, onClose = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithText(strings.attachmentPosition(2, 3), substring = true).assertExists()
+        onNodeWithText("file b").assertExists()
+
+        onNodeWithTag("attachment:viewer").performTouchInput { swipeLeft() }
+        waitForIdle()
+        onNodeWithText(strings.attachmentPosition(3, 3), substring = true).assertExists()
+        onNodeWithText("file c").assertExists()
+    }
+
+    @Test
+    fun `a log is printed as text, cut for the screen when it is long`() = runComposeUiTest {
+        val log = AttachmentDto(id = "l", fileName = "run.log", mimeType = "application/octet-stream", sizeBytes = 0)
+        val long = ByteArray(600 * 1024) { 'x'.code.toByte() }
+        setContent {
+            KitTheme {
+                AttachmentViewer(attachment = log, load = AttachmentLoad.Loaded(long), busy = false, onRetry = {}, onDelete = null, onClose = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("attachment:viewer-text").assertExists()
+        onNodeWithText(strings.attachmentTextTruncated(512L * 1024)).assertExists()
+    }
+
+    @Test
+    fun `a PDF with no renderer on this platform offers the system viewer`() = runComposeUiTest {
+        val pdf = AttachmentDto(id = "p", fileName = "spec.pdf", mimeType = "application/pdf", sizeBytes = 4)
+        setContent {
+            KitTheme {
+                AttachmentViewer(attachment = pdf, load = AttachmentLoad.Loaded("%PDF".encodeToByteArray()), busy = false, onRetry = {}, onDelete = null, onClose = {})
+            }
+        }
+        waitUntil { runCatching { onNodeWithTag("attachment:viewer-unviewable").assertExists() }.isSuccess }
+        onNodeWithText(strings.attachmentPdfUnreadable).assertExists()
+        waitUntil { runCatching { onNodeWithTag("attachment:open-unviewable").assertIsEnabled() }.isSuccess }
+        onNodeWithTag("attachment:open").assertIsEnabled()
+    }
+
+    @Test
+    fun `a zoom keeps the point under the fingers and never leaves an empty edge`() {
+        val zoom = ZoomState().apply {
+            container = Size(1000f, 2000f)
+            content = Size(1000f, 500f)
+        }
+        // Pinch ×2 at the right edge of the centre line: that point stays where it was.
+        zoom.transform(2f, Offset(1000f, 1000f), Offset.Zero)
+        assertEquals(2f, zoom.scale)
+        assertEquals(-500f, zoom.offset.x)
+        // The picture is 1000 tall at 2× in a 2000 box: no vertical room to move.
+        zoom.transform(1f, Offset.Zero, Offset(-900f, 300f))
+        assertEquals(-500f, zoom.offset.x)
+        assertEquals(0f, zoom.offset.y)
+        zoom.transform(100f, Offset(500f, 1000f), Offset.Zero)
+        assertEquals(MAX_ZOOM, zoom.scale)
+        zoom.reset()
+        assertFalse(zoom.zoomed)
+        assertEquals(Size(1000f, 500f), fittedSize(Size(4000f, 2000f), Size(1000f, 2000f)))
     }
 }

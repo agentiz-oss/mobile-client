@@ -149,6 +149,11 @@ object StringsEs : Strings {
     override val attachmentFromWorker = "Trayendo el archivo desde el worker…"
     override val attachmentWorkerUnavailable = "El worker no entregó el archivo"
     override val attachmentLoadFailed = "No se pudo cargar el archivo"
+    override val attachmentOpenWith = "Abrir en una app"
+    override fun attachmentPosition(index: Int, total: Int) = "$index de $total"
+    override val attachmentPdfUnreadable = "Este PDF no se puede mostrar aquí; ábrelo en una app."
+    override fun attachmentTextTruncated(shownBytes: Long) =
+        "Se muestran los primeros ${bytes(shownBytes)}; abre el archivo en una app para verlo entero."
 
     override fun attachmentUploading(index: Int, total: Int, fileName: String) =
         "Subiendo $index de $total: $fileName"

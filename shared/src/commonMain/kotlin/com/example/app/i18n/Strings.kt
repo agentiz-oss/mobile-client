@@ -201,6 +201,18 @@ interface Strings {
     /** The heading over the server's message when an ordinary download failed. */
     val attachmentLoadFailed: String
 
+    /** The viewer's button that hands the file to the platform's own viewer (Quick Look, «Открыть с помощью»). */
+    val attachmentOpenWith: String
+
+    /** Where the viewer is in a strip of files: «2 из 5». */
+    fun attachmentPosition(index: Int, total: Int): String
+
+    /** A PDF the platform could not draw (encrypted, broken) — the open-with button follows. */
+    val attachmentPdfUnreadable: String
+
+    /** Under a text file cut for the screen: the rest is reachable through open-with or share. */
+    fun attachmentTextTruncated(shownBytes: Long): String
+
     /** Progress while several files go up one request at a time. */
     fun attachmentUploading(index: Int, total: Int, fileName: String): String
 

@@ -41,7 +41,18 @@ private object BrowserMediaFiles : MediaFiles {
         anchor.download = file.fileName
         anchor.click()
     }
+
+    /** The browser's own viewer for the type: its PDF reader, its player, its image view. */
+    override fun open(file: LocalMediaFile) {
+        window.open(file.location, "_blank")
+    }
 }
+
+/** The browser's reader is better than anything drawn here; the viewer offers [MediaFiles.open]. */
+actual suspend fun openPdf(file: LocalMediaFile): PdfPages? = null
+
+@Composable
+actual fun SystemBarsHidden(hidden: Boolean) = Unit
 
 @Composable
 actual fun VideoPlayer(file: LocalMediaFile, modifier: Modifier) {

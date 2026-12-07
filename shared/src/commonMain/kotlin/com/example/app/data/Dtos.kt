@@ -379,6 +379,28 @@ data class AttachmentDto(
     /** A recording: no thumbnail, a play glyph, and the platform's own player in the viewer. */
     val isVideo: Boolean get() = mimeType?.startsWith("video/") == true
 
+    /** A sound — a voice note answered to a request: played by the same player as a video. */
+    val isAudio: Boolean get() = mimeType?.startsWith("audio/") == true
+
+    /** A PDF, by type or — for a server that stored no type — by name. */
+    val isPdf: Boolean get() = mimeType == "application/pdf" || fileName.lowercase().endsWith(".pdf")
+
+    /**
+     * Plain text the viewer can print as it is: `text/` types, JSON/XML/YAML, and the usual names
+     * of logs and source files, which a worker often serves as `application/octet-stream`.
+     */
+    val isText: Boolean
+        get() {
+            val mime = mimeType.orEmpty()
+            if (mime.startsWith("text/") || mime == "application/json" || mime.endsWith("+json") ||
+                mime == "application/xml" || mime.endsWith("+xml") || mime == "application/yaml"
+            ) {
+                return true
+            }
+            val ext = fileName.substringAfterLast('.', "").lowercase()
+            return ext in TEXT_EXTENSIONS
+        }
+
     /** Lives on a worker; see [source]. */
     val fromWorker: Boolean get() = source == "worker"
 
@@ -1110,4 +1132,10 @@ data class UpdateNotificationPolicyRequest(
 @Serializable
 data class ErrorResponse(
     val message: String? = null,
+)
+
+/** File names [AttachmentDto.isText] reads as plain text whatever type the server stored. */
+private val TEXT_EXTENSIONS = setOf(
+    "txt", "md", "log", "csv", "tsv", "json", "jsonl", "yaml", "yml", "xml", "toml", "ini", "conf",
+    "diff", "patch", "sh", "py", "kt", "kts", "java", "js", "ts", "tsx", "jsx", "css", "html", "sql", "swift",
 )

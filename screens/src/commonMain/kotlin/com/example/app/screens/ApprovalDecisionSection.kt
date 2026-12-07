@@ -465,6 +465,6 @@ private fun RequestFiles(
         AttachmentGallery(attachments = files, onOpen = { viewing = it }, loadBytes = loader::bytesOf)
     }
     viewing?.let { attachment ->
-        AttachmentViewer(attachment = attachment, loader = loader, onClose = { viewing = null })
+        AttachmentViewer(attachments = files, initial = attachment, loader = loader, onClose = { viewing = null })
     }
 }

@@ -252,7 +252,9 @@ fun TaskDetailScreen(scope: FrameScope) {
     fun deleteAttachment(attachment: AttachmentDto) = act(BusyAction.Delete) {
         api.deleteAttachment(session.token, taskId, attachment.id)
         attachmentLoader.forget(attachment.id)
-        if (viewing?.id == attachment.id) viewing = null
+        // The viewer closes on a deletion, whichever of its files it was showing: the strip it
+        // swiped through has changed under it.
+        viewing = null
     }
 
     /**
@@ -526,12 +528,14 @@ fun TaskDetailScreen(scope: FrameScope) {
 
         viewing?.let { attachment ->
             // The bytes are already in the loader whenever a thumbnail rendered; a video or a
-            // document is fetched when the viewer opens.
+            // document is fetched when its page of the viewer comes on screen. A swipe goes
+            // through the task's other files, in the order of the strip.
             AttachmentViewer(
-                attachment = attachment,
+                attachments = current?.attachments.orEmpty(),
+                initial = attachment,
                 loader = attachmentLoader,
                 busy = busy,
-                onDelete = { deleteAttachment(attachment) },
+                onDelete = { deleteAttachment(it) },
                 onClose = { viewing = null },
             )
         }

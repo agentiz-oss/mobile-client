@@ -143,6 +143,11 @@ object StringsRu : Strings {
     override val attachmentFromWorker = "Файл едет с воркера…"
     override val attachmentWorkerUnavailable = "Воркер не отдал файл"
     override val attachmentLoadFailed = "Не удалось загрузить файл"
+    override val attachmentOpenWith = "Открыть в приложении"
+    override fun attachmentPosition(index: Int, total: Int) = "$index из $total"
+    override val attachmentPdfUnreadable = "Этот PDF не получается показать здесь — откройте его в приложении."
+    override fun attachmentTextTruncated(shownBytes: Long) =
+        "Показаны первые ${bytes(shownBytes)} — весь файл откроется в приложении."
 
     override fun attachmentUploading(index: Int, total: Int, fileName: String) =
         "Загрузка $index из $total: $fileName"

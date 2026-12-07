@@ -48,7 +48,19 @@ private class DesktopMediaFiles(private val scope: CoroutineScope) : MediaFiles 
             }
         }
     }
+
+    override fun open(file: LocalMediaFile) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(File(file.location)) }
+        }
+    }
 }
+
+/** No PDF renderer in the JVM: the viewer offers the operating system's reader instead. */
+actual suspend fun openPdf(file: LocalMediaFile): PdfPages? = null
+
+@Composable
+actual fun SystemBarsHidden(hidden: Boolean) = Unit
 
 @Composable
 actual fun VideoPlayer(file: LocalMediaFile, modifier: Modifier) {
