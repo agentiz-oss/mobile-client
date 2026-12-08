@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.History
+import com.composables.icons.lucide.Network
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Paperclip
 import com.composables.icons.lucide.Play
@@ -43,6 +44,8 @@ import com.example.app.data.LocalStore
 import com.example.app.data.RunDto
 import com.example.app.data.RunOptionsDto
 import com.example.app.data.RunTaskRequest
+import com.example.app.data.TaskDependenciesDto
+import com.example.app.data.TaskDependencyDto
 import com.example.app.data.TaskDetailDto
 import com.example.app.data.TaskDto
 import com.example.app.format.formatTimestamp
@@ -383,6 +386,24 @@ fun TaskDetailScreen(scope: FrameScope) {
                     val facts: @Composable () -> Unit = {
                         TaskFacts(current.task, projectName)
                     }
+                    val chain: @Composable () -> Unit = {
+                        TaskChain(current.dependencies, onOpen = { other ->
+                            val otherId = other.taskId ?: return@TaskChain
+                            val index = scope.nav.find(Frames.TASK) { it.arg(Frames.TASK_ID) == otherId }
+                            if (index >= 0) {
+                                scope.nav.backTo(index)
+                            } else {
+                                scope.nav.open(
+                                    Frames.task(
+                                        projectId = projectId,
+                                        projectName = projectName,
+                                        taskId = otherId,
+                                        title = other.title,
+                                    ),
+                                )
+                            }
+                        })
+                    }
                     val attachments: @Composable () -> Unit = {
                         if (current.attachments.isNotEmpty()) {
                             Panel(
@@ -483,6 +504,7 @@ fun TaskDetailScreen(scope: FrameScope) {
                                 verticalArrangement = Arrangement.spacedBy(Kit.spacing.lg),
                             ) {
                                 facts()
+                                chain()
                                 attachments()
                                 runLinks()
                             }
@@ -492,6 +514,7 @@ fun TaskDetailScreen(scope: FrameScope) {
                         // description), then what it waits on, then the history.
                         description()
                         facts()
+                        chain()
                         attachments()
                         work()
                         runLinks()
@@ -555,6 +578,60 @@ private fun TaskFacts(task: TaskDto, projectName: String?) {
             ) {
                 task.tags.forEach { Pill(it, Tone.Muted) }
             }
+        }
+    }
+}
+
+/**
+ * «Ждёт» and «Блокирует»: which tasks this one waits for (it starts by itself when all are met)
+ * and which wait for it. Each row opens that task. Nothing at all when the task is in no chain.
+ */
+@Composable
+private fun TaskChain(dependencies: TaskDependenciesDto, onOpen: (TaskDependencyDto) -> Unit) {
+    if (dependencies.waitsFor.isEmpty() && dependencies.blocks.isEmpty()) return
+    Panel(
+        modifier = Modifier.fillMaxWidth().testTag("task:chain"),
+        title = taskWords.chain,
+        icon = Lucide.Network,
+        gap = Kit.spacing.sm,
+    ) {
+        if (dependencies.waitsFor.isNotEmpty()) {
+            val open = dependencies.waitsFor.count { it.state != "met" }
+            Text(
+                if (open > 0) taskWords.waitsForOpen(open, dependencies.waitsFor.size) else taskWords.waitsForDone,
+                variant = TextVariant.Muted,
+            )
+            dependencies.waitsFor.forEach { DependencyRow(it, blocks = false, onOpen = onOpen) }
+        }
+        if (dependencies.blocks.isNotEmpty()) {
+            Text(taskWords.blocks(dependencies.blocks.size), variant = TextVariant.Muted)
+            dependencies.blocks.forEach { DependencyRow(it, blocks = true, onOpen = onOpen) }
+        }
+    }
+}
+
+@Composable
+private fun DependencyRow(edge: TaskDependencyDto, blocks: Boolean, onOpen: (TaskDependencyDto) -> Unit) {
+    val tone = when (edge.state) {
+        "met" -> Tone.Success
+        "blocked" -> Tone.Danger
+        else -> Tone.Warn
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = edge.taskId != null, role = Role.Button) { onOpen(edge) }
+            .padding(vertical = Kit.spacing.xs)
+            .testTag("task:chain-${edge.taskId}"),
+        verticalArrangement = Arrangement.spacedBy(Kit.spacing.xs),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm)) {
+            Pill(taskWords.edgeState(edge.state, blocks), tone)
+            edge.status?.let { TaskStatusBadge(it) }
+        }
+        Text(edge.title ?: taskWords.deleted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        listOfNotNull(edge.blockedReason, edge.note).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
+            Text(it, variant = TextVariant.Muted)
         }
     }
 }
@@ -747,24 +824,66 @@ private interface TaskWords {
     val runs: String
     val project: String
     val externalId: String
+    val chain: String
+    val waitsForDone: String
+    val deleted: String
+    fun waitsForOpen(open: Int, total: Int): String
+    fun blocks(count: Int): String
+    fun edgeState(state: String, blocks: Boolean): String
 }
 
 private object TaskWordsRu : TaskWords {
     override val runs = "Запуски"
     override val project = "Проект"
     override val externalId = "Внешний номер"
+    override val chain = "Цепочка"
+    override val waitsForDone = "Ждала — всё готово"
+    override val deleted = "Задача удалена"
+    override fun waitsForOpen(open: Int, total: Int) = "Ждёт: ещё $open из $total"
+    override fun blocks(count: Int) = "Блокирует: $count"
+    override fun edgeState(state: String, blocks: Boolean) = when {
+        blocks && state == "met" -> "дождалась"
+        blocks -> "ждёт эту"
+        state == "met" -> "готово"
+        state == "blocked" -> "блок"
+        else -> "ждёт"
+    }
 }
 
 private object TaskWordsEn : TaskWords {
     override val runs = "Runs"
     override val project = "Project"
     override val externalId = "External ID"
+    override val chain = "Chain"
+    override val waitsForDone = "Waited — all done"
+    override val deleted = "Task deleted"
+    override fun waitsForOpen(open: Int, total: Int) = "Waits for: $open of $total left"
+    override fun blocks(count: Int) = "Blocks: $count"
+    override fun edgeState(state: String, blocks: Boolean) = when {
+        blocks && state == "met" -> "released"
+        blocks -> "waits for this"
+        state == "met" -> "done"
+        state == "blocked" -> "blocked"
+        else -> "waiting"
+    }
 }
 
 private object TaskWordsEs : TaskWords {
     override val runs = "Ejecuciones"
     override val project = "Proyecto"
     override val externalId = "ID externo"
+    override val chain = "Cadena"
+    override val waitsForDone = "Esperaba — todo listo"
+    override val deleted = "Tarea eliminada"
+    override fun waitsForOpen(open: Int, total: Int) = "Espera: faltan $open de $total"
+    override fun blocks(count: Int) = "Bloquea: $count"
+    override fun edgeState(state: String, blocks: Boolean) = when {
+        blocks && state == "met" -> "liberada"
+        blocks -> "espera esta"
+        state == "met" -> "listo"
+        state == "blocked" -> "bloqueada"
+        else -> "esperando"
+    }
 }
 
 private val taskWords: TaskWords

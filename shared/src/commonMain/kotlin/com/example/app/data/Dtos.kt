@@ -316,6 +316,34 @@ data class TaskDetailDto(
      * "что от меня хотят" is not something to deduce from a run's page.
      */
     val actionRequired: List<InboxItemDto> = emptyList(),
+    /** «Ждёт» / «Блокирует»: the task graph around this task. Empty when it is in no chain. */
+    val dependencies: TaskDependenciesDto = TaskDependenciesDto(),
+)
+
+/**
+ * The task graph around one task. [waitsFor] — the tasks it waits for (it is not started until
+ * all are met); [blocks] — the tasks that wait for it.
+ */
+@Serializable
+data class TaskDependenciesDto(
+    val waitsFor: List<TaskDependencyDto> = emptyList(),
+    val blocks: List<TaskDependencyDto> = emptyList(),
+)
+
+/**
+ * One edge, seen from the task on screen: [taskId]/[title]/[status] are the *other* task.
+ * [state] is `waiting`, `met` or `blocked`; [condition] is `done`, `settled` or `approved`.
+ */
+@Serializable
+data class TaskDependencyDto(
+    val taskId: String? = null,
+    val title: String? = null,
+    val status: String? = null,
+    val state: String = "waiting",
+    val condition: String = "done",
+    val note: String? = null,
+    val blockedReason: String? = null,
+    val since: String? = null,
 )
 
 /**
