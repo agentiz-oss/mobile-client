@@ -48,6 +48,17 @@ object AppSettings {
     private const val TEXT_SCALE = "pref:text-scale"
 
     /**
+     * The harness subscriptions this device shows on Home («Обзор») as a limits widget, in the
+     * order they were pinned. A device preference: what one phone keeps an eye on is not the
+     * account's business. Ids the server no longer knows simply stop matching.
+     */
+    var homeSubscriptions: List<String>
+        get() = read(HOME_SUBSCRIPTIONS)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty()
+        set(value) = write(HOME_SUBSCRIPTIONS, value.distinct().joinToString(",").ifEmpty { null })
+
+    private const val HOME_SUBSCRIPTIONS = "pref:home-subscriptions"
+
+    /**
      * Swapped in by tests so a test never reads — or writes — the developer's real preferences.
      * Same shape and the same reason as [useInMemorySessionStorageForTesting]; null means "use the
      * platform store", which is every non-test run.

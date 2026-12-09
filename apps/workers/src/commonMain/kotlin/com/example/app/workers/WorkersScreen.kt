@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.example.app.data.HomeSubscriptions
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -18,11 +20,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Check
 import com.composables.icons.lucide.ChevronDown
 import com.composables.icons.lucide.ChevronUp
 import com.composables.icons.lucide.CreditCard
 import com.composables.icons.lucide.KeyRound
 import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Pin
 import com.composables.icons.lucide.Server
 import com.example.app.data.HarnessSubscriptionDto
 import com.example.app.data.HarnessWindowDto
@@ -367,6 +371,10 @@ private fun HarnessBlock(harness: WorkerHarnessDto) {
         if (harness.accountMismatch) {
             Text(text = strings.workerAccountMismatch, variant = TextVariant.Muted, color = Tone.Danger.textColor())
         }
+
+        // The limit belongs to the subscription, so that is what goes to Home — pinned from
+        // either tab, it is the same widget.
+        subscription?.let { HomePinButton(it.id) }
     }
 }
 
@@ -404,6 +412,8 @@ private fun SubscriptionCard(subscription: HarnessSubscriptionDto) {
             }
             subscription.workers.forEach { SubscriptionWorkerRow(it) }
         }
+
+        HomePinButton(subscription.id)
     }
 }
 
@@ -553,6 +563,23 @@ private fun SubscriptionIdleNote(lastLimitChangeAt: String?) {
     Text(text = strings.subscriptionIdle(idle), variant = TextVariant.Muted)
 }
 
+/**
+ * «На главную»: puts this subscription's limits on Home («Обзор») as a widget, or takes them off.
+ * Kept on this device only ([HomeSubscriptions]).
+ */
+@Composable
+private fun HomePinButton(subscriptionId: String) {
+    val pinned = subscriptionId in HomeSubscriptions.pinned.collectAsState().value
+    val words = workersWords()
+    Button(
+        text = if (pinned) words.unpinHome else words.pinHome,
+        onClick = { HomeSubscriptions.toggle(subscriptionId) },
+        modifier = Modifier.testTag("workers:home-pin-$subscriptionId"),
+        variant = if (pinned) ButtonVariant.Secondary else ButtonVariant.Outline,
+        leadingIcon = if (pinned) Lucide.Check else Lucide.Pin,
+    )
+}
+
 @Composable
 private fun InactiveWorkersToggle(count: Int, expanded: Boolean, onClick: () -> Unit) {
     Button(
@@ -651,6 +678,8 @@ private interface WorkersWords {
     val statNeedLogin: String
     val statExhausted: String
     val statRunning: String
+    val pinHome: String
+    val unpinHome: String
 }
 
 private object WorkersWordsRu : WorkersWords {
@@ -658,6 +687,8 @@ private object WorkersWordsRu : WorkersWords {
     override val statNeedLogin = "Без входа"
     override val statExhausted = "Подписки исчерпаны"
     override val statRunning = "Задач выполняется"
+    override val pinHome = "На главную"
+    override val unpinHome = "На главной · убрать"
 }
 
 private object WorkersWordsEn : WorkersWords {
@@ -665,6 +696,8 @@ private object WorkersWordsEn : WorkersWords {
     override val statNeedLogin = "Logged out"
     override val statExhausted = "Subscriptions exhausted"
     override val statRunning = "Jobs running"
+    override val pinHome = "Show on Overview"
+    override val unpinHome = "On Overview · remove"
 }
 
 private object WorkersWordsEs : WorkersWords {
@@ -672,6 +705,8 @@ private object WorkersWordsEs : WorkersWords {
     override val statNeedLogin = "Sin sesión"
     override val statExhausted = "Suscripciones agotadas"
     override val statRunning = "Tareas en curso"
+    override val pinHome = "Mostrar en Resumen"
+    override val unpinHome = "En Resumen · quitar"
 }
 
 private fun workersWords(): WorkersWords = when (AppLocale.lang) {

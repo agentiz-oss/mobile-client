@@ -122,6 +122,9 @@ internal fun HomeOverview(connection: Connection, shell: ShellScope) {
             )
         }
 
+        // The subscriptions pinned from «Воркеры» («На главную»): what is left of each limit.
+        HomeLimitsPanel(session) { shell.openApp(AppId("workers")) }
+
         Grid(columns = byWindow(1, 1, 5), spans = byWindow(listOf(1), listOf(1), listOf(3, 2))) {
             WaitingPanel(summary.items.filter { it.dismissedAt == null }, summary.actionableCount) { shell.openApp(AppId("inbox")) }
             if (projectScope == null) {

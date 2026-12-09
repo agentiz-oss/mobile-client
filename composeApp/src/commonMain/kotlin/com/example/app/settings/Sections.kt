@@ -30,6 +30,7 @@ import cx.m42.superizer.kit.ItemSeparator
 import cx.m42.superizer.kit.Kit
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
@@ -61,15 +62,23 @@ internal class AccountSection(private val host: AgentizHost, private val signOut
             leading = { Avatar(fullName ?: session.user.login, size = 36.dp) },
         )
         ItemSeparator()
-        FactRow(strings.profileServer, session.serverUrl, Modifier.testTag("settings:server"), copyable = true)
-        FactRow(words.version, BuildInfo.label, mono = true)
+        // The section's card has no padding of its own — rows bring theirs (an [Item] insets by
+        // `lg`/`md`). Facts and the button are not rows, so they get the same inset here, or they
+        // stick to the card's edges.
+        Column(
+            Modifier.padding(horizontal = Kit.spacing.lg, vertical = Kit.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
+        ) {
+            FactRow(strings.profileServer, session.serverUrl, Modifier.testTag("settings:server"), copyable = true)
+            FactRow(words.version, BuildInfo.label, mono = true)
+        }
         ItemSeparator()
         Button(
             text = strings.profileLogout,
             onClick = { leaving = true },
             variant = ButtonVariant.Outline,
             leadingIcon = Lucide.LogOut,
-            modifier = Modifier.testTag("settings:sign-out"),
+            modifier = Modifier.padding(horizontal = Kit.spacing.lg, vertical = Kit.spacing.md).testTag("settings:sign-out"),
         )
         if (leaving) SignOutQuestion(session, onConfirm = { leaving = false; signOut() }, onDismiss = { leaving = false })
     }

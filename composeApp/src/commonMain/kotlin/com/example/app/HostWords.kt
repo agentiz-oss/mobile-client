@@ -49,6 +49,9 @@ internal interface HostWords {
     fun newBuildText(build: Int): String
     val openTestFlight: String
     val later: String
+    /** Home's widget of the subscriptions pinned from «Воркеры». */
+    val subscriptionLimits: String
+    val allWorkers: String
 
     companion object {
         val current: HostWords
@@ -98,6 +101,8 @@ internal interface HostWords {
         override fun newBuildText(build: Int) = "В TestFlight есть сборка $build — новее установленной. Откройте TestFlight и нажмите «Обновить»."
         override val openTestFlight = "Открыть TestFlight"
         override val later = "Позже"
+        override val subscriptionLimits = "Лимиты подписок"
+        override val allWorkers = "Все воркеры"
     }
 
     object En : HostWords {
@@ -139,6 +144,8 @@ internal interface HostWords {
         override fun newBuildText(build: Int) = "Build $build is on TestFlight — newer than this one. Open TestFlight and tap «Update»."
         override val openTestFlight = "Open TestFlight"
         override val later = "Later"
+        override val subscriptionLimits = "Subscription limits"
+        override val allWorkers = "All workers"
     }
 
     object Es : HostWords {
@@ -180,6 +187,8 @@ internal interface HostWords {
         override fun newBuildText(build: Int) = "La compilación $build está en TestFlight, más reciente que esta. Abra TestFlight y pulse «Actualizar»."
         override val openTestFlight = "Abrir TestFlight"
         override val later = "Más tarde"
+        override val subscriptionLimits = "Límites de suscripciones"
+        override val allWorkers = "Todos los workers"
     }
 }
 
