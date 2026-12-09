@@ -76,6 +76,8 @@ object StringsEs : Strings {
     override val settingsNotifications = "Notificaciones"
     override val settingsNotificationsHint =
         "Push y campana: reglas generales y por proyecto"
+    override val settingsTextSize = "Tamaño del texto"
+    override val settingsTextSizeHint = "Solo en este dispositivo: se conserva tras reiniciar"
     override val settingsLanguage = "Idioma"
     override val settingsLanguageHint = "El idioma de la app. Se guarda en el perfil — el panel lee el mismo."
     override val languageTitle = "Idioma de la app"
@@ -253,7 +255,7 @@ object StringsEs : Strings {
     override val inboxTabActionable = "Requieren acción"
     override val inboxTabFeed = "Actividad"
     override val inboxSwipeNotifications = "Notificaciones"
-    override val inboxSwipeDismiss = "No requiere acción"
+    override val inboxSwipeDismiss = "Entendido"
     override val inboxHiddenShown = "Se muestran las ocultas — volver a la lista"
     override fun inboxHiddenCount(count: Int) = "Ocultas: $count — mostrar"
     override val inboxHiddenMark = "ocultada por ti"

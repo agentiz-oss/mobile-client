@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.composables.icons.lucide.Bell
 import com.composables.icons.lucide.BellOff
@@ -530,8 +532,11 @@ internal fun InboxList(
     val allItems = items
     val groups = allItems.orEmpty().mapNotNull { it.group }.groupingBy { it.key }.eachCount()
     val activeGroup = selectedGroup?.takeIf { it in groups }
+    // Newest on top: what has just arrived is what gets read first, and the old ones sink below it.
     @Suppress("NAME_SHADOWING")
-    val items = allItems?.let { list -> if (activeGroup == null) list else list.filter { it.group?.key == activeGroup } }
+    val items = allItems
+        ?.let { list -> if (activeGroup == null) list else list.filter { it.group?.key == activeGroup } }
+        ?.sortedByDescending { it.waitingSince.orEmpty() }
     if (items == null) {
         Page(PageWidth.Default, scroll = false) {
             InboxHeader(waiting = null)
@@ -571,20 +576,6 @@ internal fun InboxList(
 
             if (error != null) StaleNotice(message = error, onRetry = onRetry)
 
-            // «Скрытые: 3 — показать» — the way back to the rows this reader waved away. Shown only
-            // when there are any: dismissal has to be undoable to be safe enough to offer as a
-            // swipe, and a count above the list is what keeps "я это скрыл" from meaning "потерял".
-            if (dismissedCount > 0 || showDismissed) {
-                Button(
-                    text = if (showDismissed) strings.inboxHiddenShown else strings.inboxHiddenCount(dismissedCount),
-                    onClick = onToggleDismissed,
-                    variant = ButtonVariant.Ghost,
-                    size = ButtonSize.Sm,
-                    leadingIcon = Lucide.Check,
-                    modifier = Modifier.testTag("inbox:dismissed-switch"),
-                )
-            }
-
             closedFocus?.let { closed ->
                 Box(Modifier.fillMaxWidth().testTag("inbox:closed-focus")) { ClosedInteractionNote(closed) }
             }
@@ -608,7 +599,9 @@ internal fun InboxList(
                         if (chosen != null) key(chosen.id) { row(chosen) }
                     }
                 }
-                items.isNotEmpty() -> Panel(modifier = Modifier.fillMaxWidth(), flush = true) {
+                // A phone gets a plain list from edge to edge — no card around it and no page
+                // gutters at its sides: the rows carry their own padding.
+                items.isNotEmpty() -> Column(Modifier.fillMaxWidth().bleed(PHONE_GUTTER)) {
                     items.forEachIndexed { index, item ->
                         if (index > 0) Separator()
                         key(item.id) { row(item) }
@@ -724,7 +717,8 @@ internal fun InboxRow(
 ) {
     val tone = kindTone(item)
     // Opaque, so the swipe panel behind the row shows only where the row has moved away from it.
-    Column(Modifier.fillMaxWidth().background(Kit.colors.card)) {
+    val surface = if (LocalWindowClass.current == WindowClass.Expanded) Kit.colors.card else Kit.colors.background
+    Column(Modifier.fillMaxWidth().background(surface)) {
         // Only this part is the way to the run: the expanded form below is full of gaps between its
         // fields, and a tap in one of them must not navigate away from a half-typed answer.
         Row(
@@ -864,7 +858,9 @@ internal fun InboxRow(
                     ) {
                         item.actions.forEach { action ->
                             Button(
-                                text = action.label,
+                                // «Понятно» whatever the server calls it: the row is read and leaves
+                                // the list — nothing is kept aside under «скрытые».
+                                text = if (action.key == "dismiss") strings.inboxSwipeDismiss else action.label,
                                 onClick = { onAction(action) },
                                 enabled = !busy,
                                 loading = busy && action.style == "primary",
@@ -923,4 +919,15 @@ internal fun InboxRow(
             }
         }
     }
+}
+
+/** The page's side gutter on a phone (Kit's `Page` on a compact window), which the list spans over. */
+private val PHONE_GUTTER = 16.dp
+
+/** Widens the content by [gutter] on each side, so it reaches the screen's edges through the page's padding. */
+private fun Modifier.bleed(gutter: Dp): Modifier = layout { measurable, constraints ->
+    val extra = gutter.roundToPx() * 2
+    val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth + extra else constraints.maxWidth
+    val placeable = measurable.measure(constraints.copy(minWidth = maxWidth, maxWidth = maxWidth))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-gutter.roundToPx(), 0) }
 }

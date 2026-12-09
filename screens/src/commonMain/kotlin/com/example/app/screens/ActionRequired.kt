@@ -343,7 +343,8 @@ fun ActionRequiredCard(
                 ) {
                     item.actions.forEach { action ->
                         Button(
-                            text = action.label,
+                            // «Понятно», as in the inbox: read, and off the list.
+                            text = if (action.key == "dismiss") strings.inboxSwipeDismiss else action.label,
                             onClick = { onAction(action) },
                             enabled = !busy,
                             loading = busy && action.style == "primary",

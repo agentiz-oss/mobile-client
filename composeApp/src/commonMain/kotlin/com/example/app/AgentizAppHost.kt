@@ -35,6 +35,7 @@ import com.example.app.screens.AgentizScreens
 import com.example.app.settings.AccountSection
 import com.example.app.settings.NotificationsScreen
 import com.example.app.settings.NotificationsSection
+import com.example.app.settings.TextSizeSection
 import com.example.app.workers.WorkersApp
 import cx.m42.superizer.HostScreen
 import cx.m42.superizer.HostSection
@@ -199,6 +200,7 @@ class AgentizAppHost(
             contexts(ProjectContexts(service, connectionScope))
             hostSection(AccountSection(service, ::signOut))
             hostSection(NotificationsSection(notifications))
+            hostSection(TextSizeSection())
             platformSections.forEach { hostSection(it) }
 
             // The order is the menu's, and the first three stand in the phone's bar after Home.
@@ -495,6 +497,11 @@ internal class HostService(session: Session) : AgentizHost {
  */
 @Composable
 fun App(host: AgentizAppHost, overlay: (@Composable (langTag: String) -> Unit)? = null) {
+    ScaledText { AppContent(host, overlay) }
+}
+
+@Composable
+private fun AppContent(host: AgentizAppHost, overlay: (@Composable (langTag: String) -> Unit)?) {
     val connection by host.active.collectAsState()
     val current = connection
     val mode by host.theme.collectAsState()

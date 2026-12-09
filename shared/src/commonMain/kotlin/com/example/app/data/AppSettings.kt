@@ -37,6 +37,17 @@ object AppSettings {
     private const val PROJECT = "pref:project"
 
     /**
+     * How much larger (or smaller) than the platform's own size this device shows text: 1.0 is
+     * «as the system has it», and the choice multiplies the system's font scale rather than
+     * replacing it. Null when nobody has chosen, or what was stored no longer parses.
+     */
+    var textScale: Float?
+        get() = read(TEXT_SCALE)?.toFloatOrNull()?.takeIf { it in 0.5f..3f }
+        set(value) = write(TEXT_SCALE, value?.toString())
+
+    private const val TEXT_SCALE = "pref:text-scale"
+
+    /**
      * Swapped in by tests so a test never reads — or writes — the developer's real preferences.
      * Same shape and the same reason as [useInMemorySessionStorageForTesting]; null means "use the
      * platform store", which is every non-test run.

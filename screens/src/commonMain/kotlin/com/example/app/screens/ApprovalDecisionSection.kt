@@ -19,13 +19,11 @@ import com.composables.icons.lucide.ExternalLink
 import com.composables.icons.lucide.GitBranch
 import com.composables.icons.lucide.GitCommitHorizontal
 import com.composables.icons.lucide.Lucide
-import com.composables.icons.lucide.UserCheck
 import com.example.app.data.ApprovalAnswer
 import com.example.app.data.ApprovalDto
 import com.example.app.data.AttachmentDto
 import com.example.app.platform.PickedFile
 import com.example.app.platform.rememberFilePicker
-import com.composables.icons.lucide.MessageSquare
 import com.composables.icons.lucide.Paperclip
 import cx.m42.superizer.kit.ChoiceTile
 import com.example.app.i18n.strings
@@ -36,7 +34,6 @@ import cx.m42.superizer.kit.ButtonVariant
 import cx.m42.superizer.kit.Field
 import cx.m42.superizer.kit.Input
 import cx.m42.superizer.kit.Kit
-import cx.m42.superizer.kit.Panel
 import cx.m42.superizer.kit.Pill
 import cx.m42.superizer.kit.Text
 import cx.m42.superizer.kit.TextVariant
@@ -122,11 +119,11 @@ fun ApprovalDecisionSection(
         return
     }
 
-    Panel(
+    // No card and no title of its own: the block opens under the row that already names it, and a
+    // frame inside the row's frame read as one box stacked in another.
+    Column(
         modifier = Modifier.fillMaxWidth().testTag("approval:section"),
-        title = approval.title.ifBlank { strings.approvalTitleFallback },
-        icon = Lucide.UserCheck,
-        gap = Kit.spacing.md,
+        verticalArrangement = Arrangement.spacedBy(Kit.spacing.md),
     ) {
         val verdict = approval.runVerdict
         val branch = approval.runBranch?.takeIf { it.isNotBlank() }
@@ -143,7 +140,7 @@ fun ApprovalDecisionSection(
             }
         }
         approval.message?.takeIf { it.isNotBlank() }?.let { message ->
-            Text(message, modifier = Modifier.testTag("approval:message"))
+            FoldedText(message, Modifier.testTag("approval:message"), toggleTag = "approval:message-toggle")
         }
         attachedFiles()
         // Only for a `fail`: on a `pass` this is the agent explaining why it is happy, which is
@@ -273,17 +270,18 @@ private fun RequestDecision(
     val picker = rememberFilePicker(onPicked = { picked -> if (!busy) files = files + picked })
     val allowsFiles = approval.answerKinds.any { it == "files" || it == "voice" }
 
-    Panel(
+    // Flat and untitled, like the gate above: the row this opens under already shows the title.
+    Column(
         modifier = Modifier.fillMaxWidth().testTag("request:section"),
-        title = approval.title.ifBlank { strings.approvalTitleFallback },
-        icon = Lucide.MessageSquare,
-        gap = Kit.spacing.md,
+        verticalArrangement = Arrangement.spacedBy(Kit.spacing.md),
     ) {
         approval.askedBy?.takeIf { it.isNotBlank() }?.let {
             Text(strings.requestAskedBy(it), variant = TextVariant.Muted, modifier = Modifier.testTag("request:asked-by"))
         }
+        // The task page shows this very text right above, so a long one is folded here — the
+        // options and the answer field are what «Ответить» opened this for.
         (approval.question ?: approval.message)?.takeIf { it.isNotBlank() }?.let {
-            Text(it, modifier = Modifier.testTag("request:question"))
+            FoldedText(it, Modifier.testTag("request:question"), toggleTag = "request:question-toggle")
         }
         // Above the options: the variants are what the question is about, and a person picks one
         // after looking, not before.
@@ -468,3 +466,28 @@ private fun RequestFiles(
         AttachmentViewer(attachments = files, initial = attachment, loader = loader, onClose = { viewing = null })
     }
 }
+
+/**
+ * A text that is cut to its first few paragraphs when long, with «Показать полностью» to unfold it —
+ * the same fold as a run's instruction.
+ */
+@Composable
+private fun FoldedText(text: String, modifier: Modifier, toggleTag: String) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    val long = text.length > DECISION_FOLD_CHARS
+    Column(verticalArrangement = Arrangement.spacedBy(Kit.spacing.xs)) {
+        Text(if (long && !expanded) text.take(DECISION_FOLD_CHARS).trimEnd() + "…" else text, modifier = modifier)
+        if (long) {
+            Button(
+                text = if (expanded) strings.runInstructionCollapse else strings.runInstructionExpand,
+                onClick = { expanded = !expanded },
+                modifier = Modifier.testTag(toggleTag),
+                variant = ButtonVariant.Link,
+                size = ButtonSize.Sm,
+            )
+        }
+    }
+}
+
+/** Where a question or a gate's message is cut when folded: a short paragraph, not a screenful. */
+private const val DECISION_FOLD_CHARS = 280

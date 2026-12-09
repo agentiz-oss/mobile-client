@@ -72,6 +72,8 @@ object StringsRu : Strings {
     override val settingsNotifications = "Уведомления"
     override val settingsNotificationsHint =
         "Пуш и колокольчик: общие правила и отдельно по каждому проекту"
+    override val settingsTextSize = "Размер текста"
+    override val settingsTextSizeHint = "Только на этом устройстве — сохраняется и остаётся после перезапуска"
     override val settingsLanguage = "Язык"
     override val settingsLanguageHint = "Язык приложения. Сохраняется в профиле — панель читает тот же."
     override val languageTitle = "Язык приложения"
@@ -243,7 +245,7 @@ object StringsRu : Strings {
     override val inboxTabActionable = "Требуют действия"
     override val inboxTabFeed = "Лента"
     override val inboxSwipeNotifications = "Уведомления"
-    override val inboxSwipeDismiss = "Не требует действий"
+    override val inboxSwipeDismiss = "Понятно"
     override val inboxHiddenShown = "Скрытые показаны — вернуть список"
     override fun inboxHiddenCount(count: Int) = "Скрытые: $count — показать"
     override val inboxHiddenMark = "скрыто вами"

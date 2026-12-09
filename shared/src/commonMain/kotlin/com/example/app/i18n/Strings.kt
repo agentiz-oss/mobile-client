@@ -118,6 +118,10 @@ interface Strings {
     val settingsTitle: String
     val settingsNotifications: String
     val settingsNotificationsHint: String
+
+    /** Settings › «Размер текста»: one scale for all of the app's type, kept on this device only. */
+    val settingsTextSize: String
+    val settingsTextSizeHint: String
     val settingsLanguage: String
 
     /** The language row's subtitle: which language is on, and that it follows the profile. */
@@ -301,6 +305,7 @@ interface Strings {
     val inboxTabActionable: String
     val inboxTabFeed: String
     val inboxSwipeNotifications: String
+    /** «Понятно»: the swipe and the button that take a row off the list once it has been read. */
     val inboxSwipeDismiss: String
     val inboxHiddenShown: String
     fun inboxHiddenCount(count: Int): String

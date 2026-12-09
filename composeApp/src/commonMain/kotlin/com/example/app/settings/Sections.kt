@@ -29,6 +29,14 @@ import cx.m42.superizer.kit.Item
 import cx.m42.superizer.kit.ItemSeparator
 import cx.m42.superizer.kit.Kit
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.padding
+import com.composables.icons.lucide.Type
+import com.example.app.TextScale
+import cx.m42.superizer.kit.Chip
+import kotlin.math.roundToInt
 
 /**
  * «Аккаунт» in Settings: who is signed in, against which server, which build this is — and where
@@ -83,5 +91,36 @@ internal class NotificationsSection(private val screen: HostScreen) : HostSectio
             trailing = { Icon(Lucide.ChevronRight, contentDescription = null, tint = Kit.colors.mutedForeground) },
             modifier = Modifier.testTag("settings:notifications"),
         )
+    }
+}
+
+/**
+ * «Размер текста» in Settings: a row of steps over the platform's own font size. A device
+ * preference — two phones of one person may well want different sizes — so it stays in
+ * [com.example.app.data.AppSettings] and never goes to the profile.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+internal class TextSizeSection : HostSection {
+    override val id: String = "text-size"
+
+    override fun title(langTag: String): String = strings.settingsTextSize
+
+    @Composable
+    override fun Content(superizer: Superizer, open: (HostScreen) -> Unit) {
+        val scale by TextScale.current.collectAsState()
+        Item(
+            title = strings.settingsTextSize,
+            description = strings.settingsTextSizeHint,
+            leading = { Icon(Lucide.Type, contentDescription = null, tint = Kit.colors.mutedForeground) },
+        )
+        FlowRow(
+            Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("settings:text-size"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            TextScale.steps.forEach { step ->
+                Chip("${(step * 100).roundToInt()}%", selected = step == scale, onClick = { TextScale.choose(step) })
+            }
+        }
     }
 }
