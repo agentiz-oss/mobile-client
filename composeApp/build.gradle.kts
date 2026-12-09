@@ -170,6 +170,10 @@ kotlin {
         matching { it.name == "androidGithub" }.configureEach {
             dependencies { implementation(libs.superizer.updates) }
         }
+        // …and the Play bundle asks Play instead (in-app updates): the one update route Play allows.
+        matching { it.name == "androidRelease" }.configureEach {
+            dependencies { implementation(libs.play.app.update) }
+        }
         desktopMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(libs.ktor.client.okhttp)
@@ -271,7 +275,7 @@ android {
         // REQUEST_INSTALL_PACKAGES + Superizer's receivers) and Superizer's `updates` as a dependency
         // of this build type alone. A separate build type and not a runtime switch, because Play
         // forbids an app it distributes to update itself, and the permission alone in the Play
-        // manifest would need a declaration. `release`/`debug` get a null `createSelfUpdate`.
+        // manifest would need a declaration. `release` asks Play instead (`src/androidRelease`), `debug` gets a null `createSelfUpdate`.
         //
         // Same applicationId on purpose: push (google-services.json) and the server's device rows
         // know one package. The cost is that a phone holding the Play install cannot switch to this

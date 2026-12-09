@@ -176,5 +176,8 @@ platform :ios do
     pilot(testflight_options)
 
     UI.success("Uploaded build #{build_number} of #{bundle_id} to TestFlight")
+    # Read by the workflow's next step, which tags the GitHub release `ios-<build>` that the
+    # installed TestFlight builds compare their own CFBundleVersion with (TestFlightUpdate.kt).
+    File.write(File.join(output_dir, "build-number"), build_number.to_s)
   end
 end

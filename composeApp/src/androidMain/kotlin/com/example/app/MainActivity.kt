@@ -45,7 +45,7 @@ class MainActivity : FragmentActivity() {
         // before the first composition, the host turns it into a link once a session is there.
         Push.deliverRoute(routeFromIntent(intent))
         deliverLink(intent)
-        // Null except in the `github` build type — the APK on GitHub Releases that updates itself.
+        // The update check of this build type: GitHub Releases (`github`), Google Play (`release`), none (`debug`).
         val updates = Holder.updates(applicationContext)
         val host = Holder.host(applicationContext)
         setContent {
@@ -55,7 +55,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Holder.updates(applicationContext)?.onForeground()
+        Holder.updates(applicationContext)?.onForeground(this)
     }
 
     /** The app was already running: a tap or a link re-delivers through a new intent. */

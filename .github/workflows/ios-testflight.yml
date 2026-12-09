@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  # write: the `ios-<build>` release below, which tells installed builds a newer one is out.
+  contents: write
   packages: read
 
 # Resolve the published Superizer version pinned in gradle/libs.versions.toml.
@@ -362,6 +363,36 @@ jobs:
           # instead of relinking it (see the comment on that step).
           OVERRIDE_KOTLIN_BUILD_IDE_SUPPORTED: 'YES'
         run: bundle exec fastlane beta
+
+      # What TestFlight builds check at start (composeApp/src/iosMain/.../update/TestFlightUpdate.kt):
+      # TestFlight has no API an app may ask without a key, so every uploaded build is announced as a
+      # GitHub release `ios-<CFBundleVersion>`, the way Android's are as `android-<versionCode>`
+      # (Superizer's updater reads only its own prefix). No assets — the binary is TestFlight's. The
+      # app waits half an hour after the release before offering it, for Apple's processing.
+      # Not `latest`: that marker stays on the Android release, the one with an APK to download.
+      - name: Announce the build on GitHub Releases
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          FILE="$GITHUB_WORKSPACE/iosApp/build/build-number"
+          if [ ! -s "$FILE" ]; then
+            echo "::warning::$FILE was not written by fastlane — the installed apps will not be told about this build"
+            exit 0
+          fi
+          TAG="ios-$(cat "$FILE")"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "$TAG already exists"
+          else
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --latest=false \
+              --title "Agentiz iOS $(cat "$FILE") (TestFlight)" \
+              --notes "$(git log -1 --format='%s' "$GITHUB_SHA")
+
+          Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID · commit ${GITHUB_SHA::7}"
+          fi
 
       - name: Upload IPA and dSYMs
         if: success()

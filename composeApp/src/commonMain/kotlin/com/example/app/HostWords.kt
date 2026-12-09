@@ -44,6 +44,11 @@ internal interface HostWords {
     val brandReview: String
     val brandFleet: String
     val notUpdating: String
+    /** The iOS offer of a newer TestFlight build. */
+    val newBuildTitle: String
+    fun newBuildText(build: Int): String
+    val openTestFlight: String
+    val later: String
 
     companion object {
         val current: HostWords
@@ -89,6 +94,10 @@ internal interface HostWords {
         override val brandReview = "Принимайте и отклоняйте изменения с диффом перед глазами"
         override val brandFleet = "Следите за воркерами и лимитами подписок"
         override val notUpdating = "Не обновляется"
+        override val newBuildTitle = "Вышла новая версия"
+        override fun newBuildText(build: Int) = "В TestFlight есть сборка $build — новее установленной. Откройте TestFlight и нажмите «Обновить»."
+        override val openTestFlight = "Открыть TestFlight"
+        override val later = "Позже"
     }
 
     object En : HostWords {
@@ -126,6 +135,10 @@ internal interface HostWords {
         override val brandReview = "Approve and reject changes with the diff in front of you"
         override val brandFleet = "Keep an eye on workers and subscription limits"
         override val notUpdating = "Not updating"
+        override val newBuildTitle = "A new version is out"
+        override fun newBuildText(build: Int) = "Build $build is on TestFlight — newer than this one. Open TestFlight and tap «Update»."
+        override val openTestFlight = "Open TestFlight"
+        override val later = "Later"
     }
 
     object Es : HostWords {
@@ -163,6 +176,10 @@ internal interface HostWords {
         override val brandReview = "Apruebe y rechace cambios con el diff delante"
         override val brandFleet = "Vigile los workers y los límites de las suscripciones"
         override val notUpdating = "Sin actualizar"
+        override val newBuildTitle = "Hay una versión nueva"
+        override fun newBuildText(build: Int) = "La compilación $build está en TestFlight, más reciente que esta. Abra TestFlight y pulse «Actualizar»."
+        override val openTestFlight = "Abrir TestFlight"
+        override val later = "Más tarde"
     }
 }
 

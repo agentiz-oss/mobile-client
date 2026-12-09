@@ -13,6 +13,7 @@ kotlinxCoroutines = "1.10.2"
 kotlinxSerializationJson = "1.9.0"
 firebaseBom = "34.1.0"
 googleServices = "4.4.2"
+playAppUpdate = "2.1.0"
 sqldelight = "2.2.1"
 # The host framework and the UI kit. Bumped by an explicit commit.
 superizer = "0.13.0"
@@ -37,6 +38,8 @@ ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 # Android push. The BOM pins the messaging artifact; nothing else of Firebase is used.
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+# Play in-app updates — the `release` (Play) build type only, see composeApp/build.gradle.kts.
+play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }
 sqldelight-android-driver = { module = "app.cash.sqldelight:android-driver", version.ref = "sqldelight" }
 sqldelight-native-driver = { module = "app.cash.sqldelight:native-driver", version.ref = "sqldelight" }

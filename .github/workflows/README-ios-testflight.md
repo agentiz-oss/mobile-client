@@ -77,3 +77,12 @@ fastlane beta
 `fastlane beta` rewrites signing settings in `iosApp.xcodeproj/project.pbxproj`; run
 `git checkout iosApp/iosApp.xcodeproj/project.pbxproj` afterwards to get automatic
 signing back for local development.
+
+## «Вышла новая версия» в установленном приложении
+
+После загрузки в TestFlight шаг **Announce the build on GitHub Releases** создаёт релиз
+`ios-<номер сборки>` (без файлов, не `latest`). Сборка из TestFlight при старте и при возврате
+на экран (не чаще раза в 6 часов) читает релизы этого репозитория и, если есть `ios-N` новее её
+`CFBundleVersion` и релизу больше 30 минут (обработка у Apple), предлагает «Открыть TestFlight»
+(`composeApp/src/iosMain/.../update/TestFlightUpdate.kt`). Поэтому воркфлоу нужен
+`contents: write`, а репозиторий должен оставаться публичным.
