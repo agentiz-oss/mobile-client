@@ -87,6 +87,8 @@ fun ActionRequiredSection(
     /** Called after anything is decided: the host reloads and the item disappears on its own. */
     onChanged: () -> Unit,
     modifier: Modifier = Modifier,
+    /** False where the page already shows a request's question — see [ApprovalDecisionSection]. */
+    showRequestText: Boolean = true,
 ) {
     if (items.isEmpty()) return
     val api = rememberApi(session)
@@ -210,6 +212,7 @@ fun ActionRequiredSection(
                 proposal = if (open) proposal else null,
                 approval = if (open) approval else null,
                 mode = if (open) expandedMode else null,
+                showRequestText = showRequestText,
                 fetchFile = item.taskId?.let { taskId ->
                     { file: AttachmentDto -> api.downloadAttachment(session.token, file.taskId ?: taskId, file.id) }
                 },
@@ -275,6 +278,7 @@ fun ActionRequiredCard(
     proposal: ProposalDto? = null,
     approval: ApprovalDto? = null,
     mode: String? = null,
+    showRequestText: Boolean = true,
     onAction: (InboxActionDto) -> Unit,
     onAnswer: (action: String, content: JsonObject?) -> Unit = { _, _ -> },
     onApprove: (revision: Int, targetBranch: String?, commitMessage: String?) -> Unit = { _, _, _ -> },
@@ -401,6 +405,7 @@ fun ActionRequiredCard(
                         initialMode = mode?.takeIf { it == "approve" || it == "reject" },
                         files = item.request?.files.orEmpty().ifEmpty { approval.files },
                         fetchFile = fetchFile,
+                        showQuestion = showRequestText,
                         onDecide = onDecideApproval,
                     )
                     else -> Text(strings.actionAlreadyDecided, variant = TextVariant.Muted, modifier = Modifier.testTag("action:decided"))

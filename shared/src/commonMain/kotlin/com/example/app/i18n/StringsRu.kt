@@ -358,6 +358,7 @@ object StringsRu : Strings {
     override val requestAnswerLabel = "Ваш ответ"
     override val requestCommentLabel = "Комментарий (необязательно)"
     override val requestPickOption = "Выберите ответ"
+    override fun requestSendOption(option: String) = "Ответить: $option"
     override val requestRecommended = "рекомендует агент"
     override val requestAttachFile = "Приложить файл"
     override val requestAttachVoice = "Голосовое"

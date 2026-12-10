@@ -371,6 +371,7 @@ object StringsEs : Strings {
     override val requestAnswerLabel = "Tu respuesta"
     override val requestCommentLabel = "Comentario (opcional)"
     override val requestPickOption = "Elige una respuesta"
+    override fun requestSendOption(option: String) = "Responder: $option"
     override val requestRecommended = "recomendada por el agente"
     override val requestAttachFile = "Adjuntar archivo"
     override val requestAttachVoice = "Nota de voz"

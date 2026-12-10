@@ -408,6 +408,8 @@ interface Strings {
     val requestAnswerLabel: String
     val requestCommentLabel: String
     val requestPickOption: String
+    /** The send of a request's form, naming the variant it sends. */
+    fun requestSendOption(option: String): String
     val requestRecommended: String
     val requestAttachFile: String
     val requestAttachVoice: String

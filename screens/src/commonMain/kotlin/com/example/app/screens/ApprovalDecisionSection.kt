@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,12 @@ fun ApprovalDecisionSection(
     files: List<AttachmentDto> = approval.files,
     /** Downloads one of [files]; null means they cannot be fetched here, and then they are not shown. */
     fetchFile: (suspend (AttachmentDto) -> ByteArray)? = null,
+    /**
+     * Whether a request repeats who asks and what. False where the page already shows that text
+     * right above — the task page, whose description is the question: opening «Ответить» there
+     * used to print the same screenful a second time, and push the options out of sight.
+     */
+    showQuestion: Boolean = true,
     onDecide: (ApprovalAnswer) -> Unit,
 ) {
     val onApprove: (String?) -> Unit = { onDecide(ApprovalAnswer("approved", it)) }
@@ -115,7 +122,7 @@ fun ApprovalDecisionSection(
     }
 
     if (approval.isRequest) {
-        RequestDecision(approval, busy, mode, { mode = it }, attachedFiles, onDecide)
+        RequestDecision(approval, busy, mode, { mode = it }, attachedFiles, showQuestion, onDecide)
         return
     }
 
@@ -261,6 +268,7 @@ private fun RequestDecision(
     mode: String?,
     onMode: (String?) -> Unit,
     attachedFiles: @Composable () -> Unit,
+    showQuestion: Boolean,
     onDecide: (ApprovalAnswer) -> Unit,
 ) {
     val recommended = approval.options.firstOrNull { it.recommended }?.key
@@ -275,13 +283,15 @@ private fun RequestDecision(
         modifier = Modifier.fillMaxWidth().testTag("request:section"),
         verticalArrangement = Arrangement.spacedBy(Kit.spacing.md),
     ) {
-        approval.askedBy?.takeIf { it.isNotBlank() }?.let {
-            Text(strings.requestAskedBy(it), variant = TextVariant.Muted, modifier = Modifier.testTag("request:asked-by"))
-        }
-        // The task page shows this very text right above, so a long one is folded here — the
-        // options and the answer field are what «Ответить» opened this for.
-        (approval.question ?: approval.message)?.takeIf { it.isNotBlank() }?.let {
-            FoldedText(it, Modifier.testTag("request:question"), toggleTag = "request:question-toggle")
+        if (showQuestion) {
+            approval.askedBy?.takeIf { it.isNotBlank() }?.let {
+                Text(strings.requestAskedBy(it), variant = TextVariant.Muted, modifier = Modifier.testTag("request:asked-by"))
+            }
+            // A long one is folded — the options and the answer field are what «Ответить» opened
+            // this for.
+            (approval.question ?: approval.message)?.takeIf { it.isNotBlank() }?.let {
+                FoldedText(it, Modifier.testTag("request:question"), toggleTag = "request:question-toggle")
+            }
         }
         // Above the options: the variants are what the question is about, and a person picks one
         // after looking, not before.
@@ -349,8 +359,15 @@ private fun RequestDecision(
                     }
                     if (approval.answerKinds.contains("voice")) Text(strings.requestVoiceHint, variant = TextVariant.Muted)
                 }
+                // The send names the answer it sends: «Да, принять» under a list of variants read as
+                // one more confirmation of the same thing, not as the answer itself.
+                val chosen = approval.options.firstOrNull { it.key == option }?.label?.takeIf { it.isNotBlank() }
                 DecisionButtons(
-                    submit = if (busy) strings.sending else strings.approvalApproveSubmit,
+                    submit = when {
+                        busy -> strings.sending
+                        chosen != null -> strings.requestSendOption(chosen)
+                        else -> strings.approvalApproveSubmit
+                    },
                     busy = busy,
                     submitEnabled = !busy && if (approval.options.isNotEmpty()) option != null
                         else comment.isNotBlank() || files.isNotEmpty(),
@@ -422,26 +439,38 @@ internal fun DecisionButtons(
     tagPrefix: String,
     destructive: Boolean = false,
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
-    ) {
-        Button(
-            text = submit,
-            onClick = onSubmit,
-            variant = if (destructive) ButtonVariant.Destructive else ButtonVariant.Default,
-            enabled = submitEnabled,
-            loading = busy,
-            modifier = Modifier.testTag("$tagPrefix:submit"),
-        )
-        Button(
-            text = strings.back,
-            onClick = onBack,
-            variant = ButtonVariant.Ghost,
-            enabled = !busy,
-            modifier = Modifier.testTag("$tagPrefix:back"),
-        )
+    // Read by the docked bar on every recomposition of its own: it is registered once.
+    val submitText by rememberUpdatedState(submit)
+    val isBusy by rememberUpdatedState(busy)
+    val canSubmit by rememberUpdatedState(submitEnabled)
+    val submitAction by rememberUpdatedState(onSubmit)
+    val backAction by rememberUpdatedState(onBack)
+    val buttons: @Composable (docked: Boolean) -> Unit = { docked ->
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Button(
+                text = submitText,
+                onClick = { submitAction() },
+                variant = if (destructive) ButtonVariant.Destructive else ButtonVariant.Default,
+                enabled = canSubmit,
+                loading = isBusy,
+                // In the bar the send takes the width: its label may name the chosen answer.
+                modifier = (if (docked) Modifier.weight(1f, fill = false) else Modifier).testTag("$tagPrefix:submit"),
+            )
+            Button(
+                text = strings.back,
+                onClick = { backAction() },
+                variant = ButtonVariant.Ghost,
+                enabled = !isBusy,
+                modifier = Modifier.testTag("$tagPrefix:back"),
+            )
+        }
     }
+    // Pinned to the bottom of the screen when the screen has a dock: on a long form the send was
+    // a scroll away from wherever the reader happened to be. In place otherwise.
+    if (!Docked { buttons(true) }) buttons(false)
 }
 
 /**

@@ -61,6 +61,7 @@ import com.example.app.format.formatRemaining
 import com.example.app.format.formatWaiting
 import com.example.app.i18n.strings
 import com.example.app.screens.ApprovalDecisionSection
+import com.example.app.screens.DecisionDockHost
 import com.example.app.screens.ClosedInteractionNote
 import com.example.app.screens.InboxNotifySection
 import com.example.app.screens.InteractionCard
@@ -549,77 +550,81 @@ internal fun InboxList(
         return
     }
     val words = inboxWords()
-    PullToRefresh(refreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-        // The page scrolls rather than a lazy list: what waits on one person is a screen or two of
-        // rows, and a lazy list cannot sit inside a Panel's card.
-        Page(PageWidth.Default, Modifier.testTag("inbox:list")) {
-            InboxHeader(waiting = items.count { it.dismissedAt == null })
+    // An open answer's send is pinned to the bottom of the screen, not left at the end of a form
+    // that may be a screen or two below the row it opened under.
+    DecisionDockHost(Modifier.fillMaxSize()) {
+        PullToRefresh(refreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            // The page scrolls rather than a lazy list: what waits on one person is a screen or two of
+            // rows, and a lazy list cannot sit inside a Panel's card.
+            Page(PageWidth.Default, Modifier.testTag("inbox:list")) {
+                InboxHeader(waiting = items.count { it.dismissedAt == null })
 
-            if (groups.size > 1) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth().testTag("inbox:groups"),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Chip(strings.requestGroupAll, activeGroup == null, { onSelectGroup(null) }, count = allItems.orEmpty().size)
-                    allItems.orEmpty().mapNotNull { it.group }.distinctBy { it.key }.forEach { group ->
-                        Chip(
-                            group.label,
-                            activeGroup == group.key,
-                            { onSelectGroup(if (activeGroup == group.key) null else group.key) },
-                            modifier = Modifier.testTag("inbox:group-${group.key}"),
-                            count = groups[group.key],
-                        )
-                    }
-                }
-            }
-
-            if (error != null) StaleNotice(message = error, onRetry = onRetry)
-
-            closedFocus?.let { closed ->
-                Box(Modifier.fillMaxWidth().testTag("inbox:closed-focus")) { ClosedInteractionNote(closed) }
-            }
-
-            when {
-                // A wide window reads a decision beside the list it came from, as a mail client does:
-                // the list on the left is only what and when, the pane on the right is the whole row
-                // with its buttons — the same composable a phone expands in place.
-                items.isNotEmpty() && LocalWindowClass.current == WindowClass.Expanded -> Row(
-                    Modifier.fillMaxWidth().testTag("inbox:split"),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Panel(modifier = Modifier.weight(2f), flush = true) {
-                        items.forEachIndexed { index, item ->
-                            if (index > 0) Separator()
-                            key(item.id) { InboxSummaryRow(item, selected = item.id == selectedId) { onSelect(item) } }
+                if (groups.size > 1) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().testTag("inbox:groups"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Chip(strings.requestGroupAll, activeGroup == null, { onSelectGroup(null) }, count = allItems.orEmpty().size)
+                        allItems.orEmpty().mapNotNull { it.group }.distinctBy { it.key }.forEach { group ->
+                            Chip(
+                                group.label,
+                                activeGroup == group.key,
+                                { onSelectGroup(if (activeGroup == group.key) null else group.key) },
+                                modifier = Modifier.testTag("inbox:group-${group.key}"),
+                                count = groups[group.key],
+                            )
                         }
                     }
-                    Panel(modifier = Modifier.weight(3f).testTag("inbox:detail"), flush = true) {
-                        val chosen = items.firstOrNull { it.id == selectedId }
-                        if (chosen != null) key(chosen.id) { row(chosen) }
-                    }
                 }
-                // A phone gets a plain list from edge to edge — no card around it and no page
-                // gutters at its sides: the rows carry their own padding.
-                items.isNotEmpty() -> Column(Modifier.fillMaxWidth().bleed(PHONE_GUTTER)) {
-                    items.forEachIndexed { index, item ->
-                        if (index > 0) Separator()
-                        key(item.id) { row(item) }
-                    }
+
+                if (error != null) StaleNotice(message = error, onRetry = onRetry)
+
+                closedFocus?.let { closed ->
+                    Box(Modifier.fillMaxWidth().testTag("inbox:closed-focus")) { ClosedInteractionNote(closed) }
                 }
-                closedFocus != null -> Unit
-                showDismissed -> EmptyState(
-                    icon = Lucide.Inbox,
-                    title = words.dismissedEmptyTitle,
-                    description = words.dismissedEmptyText,
-                    modifier = Modifier.testTag("inbox:empty-dismissed"),
-                )
-                else -> EmptyState(
-                    icon = Lucide.Inbox,
-                    title = words.emptyTitle,
-                    description = strings.inboxEmpty,
-                    modifier = Modifier.testTag("inbox:empty"),
-                )
+
+                when {
+                    // A wide window reads a decision beside the list it came from, as a mail client does:
+                    // the list on the left is only what and when, the pane on the right is the whole row
+                    // with its buttons — the same composable a phone expands in place.
+                    items.isNotEmpty() && LocalWindowClass.current == WindowClass.Expanded -> Row(
+                        Modifier.fillMaxWidth().testTag("inbox:split"),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        Panel(modifier = Modifier.weight(2f), flush = true) {
+                            items.forEachIndexed { index, item ->
+                                if (index > 0) Separator()
+                                key(item.id) { InboxSummaryRow(item, selected = item.id == selectedId) { onSelect(item) } }
+                            }
+                        }
+                        Panel(modifier = Modifier.weight(3f).testTag("inbox:detail"), flush = true) {
+                            val chosen = items.firstOrNull { it.id == selectedId }
+                            if (chosen != null) key(chosen.id) { row(chosen) }
+                        }
+                    }
+                    // A phone gets a plain list from edge to edge — no card around it and no page
+                    // gutters at its sides: the rows carry their own padding.
+                    items.isNotEmpty() -> Column(Modifier.fillMaxWidth().bleed(PHONE_GUTTER)) {
+                        items.forEachIndexed { index, item ->
+                            if (index > 0) Separator()
+                            key(item.id) { row(item) }
+                        }
+                    }
+                    closedFocus != null -> Unit
+                    showDismissed -> EmptyState(
+                        icon = Lucide.Inbox,
+                        title = words.dismissedEmptyTitle,
+                        description = words.dismissedEmptyText,
+                        modifier = Modifier.testTag("inbox:empty-dismissed"),
+                    )
+                    else -> EmptyState(
+                        icon = Lucide.Inbox,
+                        title = words.emptyTitle,
+                        description = strings.inboxEmpty,
+                        modifier = Modifier.testTag("inbox:empty"),
+                    )
+                }
             }
         }
     }

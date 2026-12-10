@@ -4,6 +4,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -260,6 +262,44 @@ class DecisionBlocksTest : RussianDecisionTest() {
         onNodeWithTag("request:comment").performTextInput("с НДС")
         onNodeWithTag("approval:submit").assertIsEnabled().performClick()
         assertEquals(ApprovalAnswer("approved", "с НДС", "b"), answer)
+    }
+
+    @Test
+    fun `inside a dock the send is pinned to the bar, names the answer, and the question can be left out`() = runComposeUiTest {
+        var answer: ApprovalAnswer? = null
+        setContent {
+            KitTheme {
+                DecisionDockHost {
+                    ApprovalDecisionSection(
+                        approval = ApprovalDto(
+                            id = "r1",
+                            title = "Тариф пилота",
+                            askedBy = "Директор",
+                            question = "Какой тариф ставим в КП?",
+                            options = listOf(
+                                ApprovalOptionDto(key = "a", label = "29 000 ₽", recommended = true),
+                                ApprovalOptionDto(key = "b", label = "49 000 ₽"),
+                            ),
+                        ),
+                        busy = false,
+                        initialMode = "approve",
+                        showQuestion = false,
+                        onDecide = { answer = it },
+                    )
+                }
+            }
+        }
+        onNodeWithTag("request:asked-by").assertDoesNotExist()
+        onNodeWithTag("request:question").assertDoesNotExist()
+        onNodeWithTag("decision:dock").assertExists()
+        onNode(hasTestTag("approval:submit") and hasAnyAncestor(hasTestTag("decision:dock")))
+            .assertTextEquals("Ответить: 29 000 ₽")
+        onNodeWithTag("request:option-b").performClick()
+        onNodeWithTag("approval:submit").assertTextEquals("Ответить: 49 000 ₽").performClick()
+        assertEquals(ApprovalAnswer("approved", null, "b"), answer)
+        // Back closes the form, and the bar goes with it.
+        onNodeWithTag("approval:back").performClick()
+        onNodeWithTag("decision:dock").assertDoesNotExist()
     }
 
     private fun question(schema: String) = InteractionDto(

@@ -326,35 +326,27 @@ fun TaskDetailScreen(scope: FrameScope) {
     // The viewer wraps the page rather than sitting inside it: an overlay inside the scrolling
     // column would scroll away with it.
     Box(Modifier.fillMaxSize()) {
-        // With nothing loaded the page does not scroll: the retry state centres itself in the pane,
-        // and a scroller inside a scroller has no height to centre in.
-        Page(PageWidth.Default, scroll = current != null) {
-            val activeRun = currentRun(current, runs)?.takeIf { it.status in ACTIVE_RUN_STATES }
-            ScreenHeader(
-                title = current?.task?.title ?: scope.frame.title ?: strings.taskFallbackTitle,
-                description = current?.task?.externalId?.takeIf { it.isNotBlank() },
-                badge = if (current != null) {
-                    { TaskStatusBadge(current.task.status, Modifier.testTag("task:status")) }
-                } else {
-                    null
-                },
-                actions = if (current == null) null else {
-                    {
-                        val loaded = current
-                        val taskActive = loaded.task.status in ACTIVE_TASK_STATES
-                        Button(
-                            text = when {
-                                taskActive -> strings.taskRunning
-                                loaded.latestRun == null -> strings.taskRunPipeline
-                                else -> strings.taskRunAgain
-                            },
-                            onClick = ::runPipeline,
-                            enabled = !busy && !taskActive,
-                            loading = busyAction == BusyAction.Run,
-                            leadingIcon = Lucide.Play,
-                            modifier = Modifier.testTag("task:run"),
-                        )
-                        if (activeRun != null) {
+        // The send of an open decision is pinned to the bottom of the pane, under the page rather
+        // than at the end of it (and under the viewer, which covers everything).
+        DecisionDockHost(Modifier.fillMaxSize()) {
+            // With nothing loaded the page does not scroll: the retry state centres itself in the pane,
+            // and a scroller inside a scroller has no height to centre in.
+            Page(PageWidth.Default, scroll = current != null) {
+                val activeRun = currentRun(current, runs)?.takeIf { it.status in ACTIVE_RUN_STATES }
+                ScreenHeader(
+                    title = current?.task?.title ?: scope.frame.title ?: strings.taskFallbackTitle,
+                    description = current?.task?.externalId?.takeIf { it.isNotBlank() },
+                    badge = if (current != null) {
+                        { TaskStatusBadge(current.task.status, Modifier.testTag("task:status")) }
+                    } else {
+                        null
+                    },
+                    // Only «stop» up here, and only while a run is going: it is the one action that is
+                    // urgent. «Run» is at the bottom of the work block, beside the launch options — at
+                    // the top it was the first thing on the page and read as what to do with the task,
+                    // above the question the task was actually waiting on.
+                    actions = if (activeRun == null) null else {
+                        {
                             val cancelling = activeRun.id == cancellingRunId
                             Button(
                                 text = if (cancelling) strings.taskStopRequested else strings.taskStopRun,
@@ -366,161 +358,180 @@ fun TaskDetailScreen(scope: FrameScope) {
                                 modifier = Modifier.testTag("task:cancel"),
                             )
                         }
-                    }
-                },
-            )
+                    },
+                )
 
-            when {
-                current == null && error != null -> RetryState(message = error!!, onRetry = { reloadKey++ })
-                current == null -> TaskSkeleton()
-                else -> {
-                    val runList = runs.orEmpty()
-                    // One requester per run, keyed by id, shared between the quick links and the
-                    // timeline: a link asks the card that owns the same run id to scroll into view.
-                    val requesters = remember(runList.map { it.id }) {
-                        runList.associate { it.id to BringIntoViewRequester() }
-                    }
-                    val wide = LocalWindowClass.current == WindowClass.Expanded
+                when {
+                    current == null && error != null -> RetryState(message = error!!, onRetry = { reloadKey++ })
+                    current == null -> TaskSkeleton()
+                    else -> {
+                        val runList = runs.orEmpty()
+                        // One requester per run, keyed by id, shared between the quick links and the
+                        // timeline: a link asks the card that owns the same run id to scroll into view.
+                        val requesters = remember(runList.map { it.id }) {
+                            runList.associate { it.id to BringIntoViewRequester() }
+                        }
+                        val wide = LocalWindowClass.current == WindowClass.Expanded
 
-                    val description: @Composable () -> Unit = {
-                        TaskDescription(current.task)
-                    }
-                    val facts: @Composable () -> Unit = {
-                        TaskFacts(current.task, projectName)
-                    }
-                    val chain: @Composable () -> Unit = {
-                        TaskChain(current.dependencies, onOpen = { other ->
-                            val otherId = other.taskId ?: return@TaskChain
-                            val index = scope.nav.find(Frames.TASK) { it.arg(Frames.TASK_ID) == otherId }
-                            if (index >= 0) {
-                                scope.nav.backTo(index)
-                            } else {
-                                scope.nav.open(
-                                    Frames.task(
-                                        projectId = projectId,
-                                        projectName = projectName,
-                                        taskId = otherId,
-                                        title = other.title,
-                                    ),
-                                )
-                            }
-                        })
-                    }
-                    val attachments: @Composable () -> Unit = {
-                        if (current.attachments.isNotEmpty()) {
-                            Panel(
-                                modifier = Modifier.fillMaxWidth().testTag("task:attachments"),
-                                title = strings.attachmentCount(current.attachments.size),
-                                icon = Lucide.Paperclip,
-                            ) {
-                                AttachmentGallery(
-                                    attachments = current.attachments,
-                                    onOpen = { viewing = it },
-                                    // A failure is the card's glyph, never an error over the task.
-                                    loadBytes = attachmentLoader::bytesOf,
-                                )
+                        val description: @Composable () -> Unit = {
+                            TaskDescription(current.task)
+                        }
+                        val facts: @Composable () -> Unit = {
+                            TaskFacts(current.task, projectName)
+                        }
+                        val chain: @Composable () -> Unit = {
+                            TaskChain(current.dependencies, onOpen = { other ->
+                                val otherId = other.taskId ?: return@TaskChain
+                                val index = scope.nav.find(Frames.TASK) { it.arg(Frames.TASK_ID) == otherId }
+                                if (index >= 0) {
+                                    scope.nav.backTo(index)
+                                } else {
+                                    scope.nav.open(
+                                        Frames.task(
+                                            projectId = projectId,
+                                            projectName = projectName,
+                                            taskId = otherId,
+                                            title = other.title,
+                                        ),
+                                    )
+                                }
+                            })
+                        }
+                        val attachments: @Composable () -> Unit = {
+                            if (current.attachments.isNotEmpty()) {
+                                Panel(
+                                    modifier = Modifier.fillMaxWidth().testTag("task:attachments"),
+                                    title = strings.attachmentCount(current.attachments.size),
+                                    icon = Lucide.Paperclip,
+                                ) {
+                                    AttachmentGallery(
+                                        attachments = current.attachments,
+                                        onOpen = { viewing = it },
+                                        // A failure is the card's glyph, never an error over the task.
+                                        loadBytes = attachmentLoader::bytesOf,
+                                    )
+                                }
                             }
                         }
-                    }
-                    val runLinks: @Composable () -> Unit = {
-                        if (runList.isNotEmpty()) RunQuickLinks(runList, requesters, coroutines)
-                    }
-                    val work: @Composable () -> Unit = {
-                        error?.let { StaleNotice(it, onRetry = { reloadKey++ }) }
+                        val runLinks: @Composable () -> Unit = {
+                            if (runList.isNotEmpty()) RunQuickLinks(runList, requesters, coroutines)
+                        }
+                        val work: @Composable () -> Unit = {
+                            error?.let { StaleNotice(it, onRetry = { reloadKey++ }) }
 
-                        // What this task is waiting on from a person, stated on the task itself.
-                        // Questions are left out: they are answerable right below, as full cards,
-                        // and naming them twice would read as two separate things to do.
-                        val waiting = current.actionRequired.filterNot { it.kind == "question" }
-                        if (waiting.isNotEmpty()) {
-                            // The same block the run screen leads with, and it decides here too: a
-                            // link to the run was one navigation short of an answer, and for a
-                            // review of an empty diff the run screen has nothing more to add.
-                            ActionRequiredSection(
-                                session = session,
-                                items = waiting,
-                                onOpenRun = { item ->
-                                    val run = runList.firstOrNull { it.id == item.runId }
-                                    if (run != null) openRun(run, runList.size - runList.indexOf(run))
+                            // What this task is waiting on from a person, stated on the task itself.
+                            // Questions are left out: they are answerable right below, as full cards,
+                            // and naming them twice would read as two separate things to do.
+                            val waiting = current.actionRequired.filterNot { it.kind == "question" }
+                            if (waiting.isNotEmpty()) {
+                                // The same block the run screen leads with, and it decides here too: a
+                                // link to the run was one navigation short of an answer, and for a
+                                // review of an empty diff the run screen has nothing more to add.
+                                ActionRequiredSection(
+                                    session = session,
+                                    items = waiting,
+                                    onOpenRun = { item ->
+                                        val run = runList.firstOrNull { it.id == item.runId }
+                                        if (run != null) openRun(run, runList.size - runList.indexOf(run))
+                                    },
+                                    onChanged = { reloadKey++ },
+                                    // The description above is the request's question as the agent
+                                    // filed it; the answer form need not print it a second time.
+                                    showRequestText = current.task.description.isNullOrBlank(),
+                                )
+                            }
+
+                            // Before the launch options on purpose: while a question is open the
+                            // pipeline is not going anywhere, so it is the only thing worth acting on.
+                            current.pendingInteractions.forEach { interaction ->
+                                InteractionCard(
+                                    interaction = interaction,
+                                    busy = answeringId == interaction.id,
+                                    onAnswer = { action, content -> answerInteraction(interaction, action, content) },
+                                )
+                            }
+
+                            runOptions?.let { options ->
+                                RunOptionsSection(
+                                    options = options,
+                                    choice = runChoice,
+                                    expanded = runOptionsExpanded,
+                                    enabled = !busy,
+                                    onExpandedChange = { runOptionsExpanded = it },
+                                    onChoice = { runChoice = it },
+                                )
+                            }
+
+                            val taskActive = current.task.status in ACTIVE_TASK_STATES
+                            Button(
+                                text = when {
+                                    taskActive -> strings.taskRunning
+                                    current.latestRun == null -> strings.taskRunPipeline
+                                    else -> strings.taskRunAgain
                                 },
-                                onChanged = { reloadKey++ },
+                                onClick = ::runPipeline,
+                                // Not the page's main action: that is whatever the task waits on above.
+                                variant = ButtonVariant.Outline,
+                                enabled = !busy && !taskActive,
+                                loading = busyAction == BusyAction.Run,
+                                leadingIcon = Lucide.Play,
+                                modifier = Modifier.fillMaxWidth().testTag("task:run"),
+                            )
+                        }
+                        val discussion: @Composable () -> Unit = {
+                            Discussion(
+                                runs = runList,
+                                comments = current.comments,
+                                requesters = requesters,
+                                onOpenRun = ::openRun,
+                            )
+                            CommentForm(
+                                comment = comment,
+                                onComment = { comment = it },
+                                files = commentFiles,
+                                busy = busy,
+                                sending = busyAction == BusyAction.Comment,
+                                uploadLabel = uploadLabel,
+                                onPickPhotos = { filePicker.pickImages() },
+                                onPickFiles = { filePicker.pickFiles() },
+                                onRemoveFile = { index -> commentFiles.removeAt(index) },
+                                onSubmit = ::submitComment,
                             )
                         }
 
-                        // Before the launch options on purpose: while a question is open the
-                        // pipeline is not going anywhere, so it is the only thing worth acting on.
-                        current.pendingInteractions.forEach { interaction ->
-                            InteractionCard(
-                                interaction = interaction,
-                                busy = answeringId == interaction.id,
-                                onAnswer = { action, content -> answerInteraction(interaction, action, content) },
-                            )
-                        }
-
-                        runOptions?.let { options ->
-                            RunOptionsSection(
-                                options = options,
-                                choice = runChoice,
-                                expanded = runOptionsExpanded,
-                                enabled = !busy,
-                                onExpandedChange = { runOptionsExpanded = it },
-                                onChoice = { runChoice = it },
-                            )
-                        }
-                    }
-                    val discussion: @Composable () -> Unit = {
-                        Discussion(
-                            runs = runList,
-                            comments = current.comments,
-                            requesters = requesters,
-                            onOpenRun = ::openRun,
-                        )
-                        CommentForm(
-                            comment = comment,
-                            onComment = { comment = it },
-                            files = commentFiles,
-                            busy = busy,
-                            sending = busyAction == BusyAction.Comment,
-                            uploadLabel = uploadLabel,
-                            onPickPhotos = { filePicker.pickImages() },
-                            onPickFiles = { filePicker.pickFiles() },
-                            onRemoveFile = { index -> commentFiles.removeAt(index) },
-                            onSubmit = ::submitComment,
-                        )
-                    }
-
-                    if (wide) {
-                        // T2 on a wide window: the work and the conversation in the main column; the
-                        // status, the files and the way to each run in a rail beside them.
-                        Row(horizontalArrangement = Arrangement.spacedBy(Kit.spacing.xl)) {
-                            Column(
-                                Modifier.weight(1f).testTag("task:main"),
-                                verticalArrangement = Arrangement.spacedBy(Kit.spacing.lg),
-                            ) {
-                                description()
-                                work()
-                                discussion()
+                        if (wide) {
+                            // T2 on a wide window: the work and the conversation in the main column; the
+                            // status, the files and the way to each run in a rail beside them.
+                            Row(horizontalArrangement = Arrangement.spacedBy(Kit.spacing.xl)) {
+                                Column(
+                                    Modifier.weight(1f).testTag("task:main"),
+                                    verticalArrangement = Arrangement.spacedBy(Kit.spacing.lg),
+                                ) {
+                                    description()
+                                    work()
+                                    discussion()
+                                }
+                                Column(
+                                    Modifier.width(RailWidth).testTag("task:rail"),
+                                    verticalArrangement = Arrangement.spacedBy(Kit.spacing.lg),
+                                ) {
+                                    facts()
+                                    chain()
+                                    attachments()
+                                    runLinks()
+                                }
                             }
-                            Column(
-                                Modifier.width(RailWidth).testTag("task:rail"),
-                                verticalArrangement = Arrangement.spacedBy(Kit.spacing.lg),
-                            ) {
-                                facts()
-                                chain()
-                                attachments()
-                                runLinks()
-                            }
+                        } else {
+                            // One column: what the task is (and the files that are half of its
+                            // description), then what it waits on, then the history.
+                            description()
+                            facts()
+                            chain()
+                            attachments()
+                            work()
+                            runLinks()
+                            discussion()
                         }
-                    } else {
-                        // One column: what the task is (and the files that are half of its
-                        // description), then what it waits on, then the history.
-                        description()
-                        facts()
-                        chain()
-                        attachments()
-                        work()
-                        runLinks()
-                        discussion()
                     }
                 }
             }
