@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import com.example.app.i18n.strings
 import com.example.app.data.RunDto
 import com.example.app.host.inScope
 import com.example.app.host.scoped
+import com.example.app.ui.LocalAgentizHost
 import com.example.app.ui.RunStatusBadge
 import com.example.app.ui.SkeletonRows
 import cx.m42.superizer.kit.Notice
@@ -123,7 +125,12 @@ internal fun HomeOverview(connection: Connection, shell: ShellScope) {
         }
 
         // The subscriptions pinned from «Воркеры» («На главную»): what is left of each limit.
-        HomeLimitsPanel(session) { shell.openApp(AppId("workers")) }
+        // Home is drawn by the shell, outside any app's StackInstance, so LocalAgentizHost is not
+        // provided here and its default is error(...) — which killed the app on the first frame
+        // whenever a subscription was pinned (TestFlight 1.0 (63)). Hand it the host explicitly.
+        CompositionLocalProvider(LocalAgentizHost provides service) {
+            HomeLimitsPanel(session) { shell.openApp(AppId("workers")) }
+        }
 
         Grid(columns = byWindow(1, 1, 5), spans = byWindow(listOf(1), listOf(1), listOf(3, 2))) {
             WaitingPanel(summary.items.filter { it.dismissedAt == null }, summary.actionableCount) { shell.openApp(AppId("inbox")) }
