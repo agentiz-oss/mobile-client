@@ -238,6 +238,25 @@ interface Strings {
     /** `512 Б` / `1,5 МБ` — units and decimal comma are the language's. */
     fun bytes(count: Long): String
 
+    // ---------------------------------------------------------------- file downloads
+
+    /** The button over a task's files: fetch them all to the device, in the background. */
+    val downloadAll: String
+    val downloadCancel: String
+    val downloadRetry: String
+
+    /** Under a card whose file is saved on the device. */
+    val downloadedOnDevice: String
+    val downloadFailed: String
+    val downloadTooBig: String
+
+    /** `Скачано 3 из 10` — files, not bytes; the card carries the bytes. */
+    fun downloadProgress(done: Int, total: Int): String
+
+    /** Android: the OS setting and the notification of a download that keeps running with the app closed. */
+    val pushChannelDownloads: String
+    fun downloadingNotification(done: Int, total: Int): String
+
     // ---------------------------------------------------------------- runs board
 
     val runsTitle: String

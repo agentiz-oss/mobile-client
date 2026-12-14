@@ -12,6 +12,7 @@ import com.example.app.data.initLocalCache
 import com.example.app.data.initSessionStorage
 import com.example.app.platform.initHaptics
 import com.example.app.push.Push
+import com.example.app.push.DownloadService
 import com.example.app.push.attachPushHost
 import com.example.app.push.routeFromIntent
 import com.example.app.update.SelfUpdate
@@ -41,6 +42,7 @@ class MainActivity : FragmentActivity() {
         AndroidHost.init(this)
         // The permission launcher may only be registered while the activity is being created.
         attachPushHost(this)
+        DownloadService.install(this)
         // A cold start from a tapped notification arrives as extras on the launch intent; parked
         // before the first composition, the host turns it into a link once a session is there.
         Push.deliverRoute(routeFromIntent(intent))

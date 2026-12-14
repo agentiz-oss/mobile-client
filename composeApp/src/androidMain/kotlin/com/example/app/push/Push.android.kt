@@ -31,6 +31,9 @@ const val ACTIONS_CHANNEL_ID = "agentiz-actions"
 /** Failed runs. Their own channel so "уведомляй только о падениях" is one OS toggle away. */
 const val FAILURES_CHANNEL_ID = "agentiz-failures"
 
+/** Progress of the «Скачать» button's downloads — the foreground service's notification. */
+const val DOWNLOADS_CHANNEL_ID = "agentiz-downloads"
+
 /** Successes and other quiet news — low importance, the server sends these silent by default. */
 const val RESULTS_CHANNEL_ID = "agentiz-results"
 
@@ -109,6 +112,9 @@ fun createNotificationChannels(context: Context) {
         ).apply {
             description = strings.pushChannelResultsHint
         },
+    )
+    manager.createNotificationChannel(
+        NotificationChannel(DOWNLOADS_CHANNEL_ID, strings.pushChannelDownloads, NotificationManager.IMPORTANCE_LOW),
     )
 }
 

@@ -406,6 +406,7 @@ fun TaskDetailScreen(scope: FrameScope) {
                                 ) {
                                     AttachmentGallery(
                                         attachments = current.attachments,
+                                        taskId = taskId,
                                         onOpen = { viewing = it },
                                         // A failure is the card's glyph, never an error over the task.
                                         loadBytes = attachmentLoader::bytesOf,

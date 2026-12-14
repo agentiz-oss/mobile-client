@@ -175,6 +175,16 @@ object StringsRu : Strings {
         else -> "${count / (1024L * 1024L)},${(count * 10L / (1024L * 1024L)) % 10L} МБ"
     }
 
+    override val downloadAll = "Скачать все"
+    override val downloadCancel = "Отмена"
+    override val downloadRetry = "Повторить"
+    override val downloadedOnDevice = "На устройстве"
+    override val downloadFailed = "Не скачалось"
+    override val downloadTooBig = "Файл слишком большой для хранения на устройстве"
+    override fun downloadProgress(done: Int, total: Int) = "Скачано $done из $total"
+    override val pushChannelDownloads = "Загрузка файлов"
+    override fun downloadingNotification(done: Int, total: Int) = "Скачиваем файлы: $done из $total"
+
     override val runsTitle = "Запуски"
     override val runsLoading = "Загрузка запусков…"
     override fun runsRunningNow(count: Int) = "$count идёт сейчас"

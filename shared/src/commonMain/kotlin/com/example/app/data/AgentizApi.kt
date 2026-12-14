@@ -11,10 +11,14 @@ import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.patch
+import io.ktor.client.request.prepareGet
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.readRawBytes
+import io.ktor.http.contentLength
+import io.ktor.utils.io.readAvailable
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
@@ -343,6 +347,53 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
             throw ApiException(response.status.value, serverMessage ?: strings.fileUploadFailed(response.status.value))
         }
         return response.readRawBytes()
+    }
+
+    /**
+     * The same bytes as [downloadAttachment], read as a stream so a long download can report how far
+     * it got: [onProgress] gets (received, total) with `total` 0 when the server did not say. The
+     * cache is not consulted — the caller asked for a fresh download. A file over [maxBytes] is
+     * refused as soon as its length is known, before anything is read.
+     */
+    suspend fun downloadAttachmentWithProgress(
+        token: String,
+        taskId: String,
+        attachmentId: String,
+        maxBytes: Long,
+        onProgress: (received: Long, total: Long) -> Unit,
+    ): ByteArray {
+        val statement = client.prepareGet("$root/tasks/$taskId/attachments/$attachmentId") {
+            bearerAuth(token)
+            timeout { socketTimeoutMillis = ATTACHMENT_IDLE_TIMEOUT_MS }
+        }
+        return statement.execute { response ->
+            if (!response.status.isSuccess()) {
+                val serverMessage = runCatching { response.body<ErrorResponse>().message }.getOrNull()?.takeIf { it.isNotBlank() }
+                throw ApiException(response.status.value, serverMessage ?: strings.fileUploadFailed(response.status.value))
+            }
+            val total = response.contentLength() ?: 0L
+            if (total > maxBytes) throw ApiException(413, strings.downloadTooBig)
+            val channel = response.bodyAsChannel()
+            val buffer = ByteArray(64 * 1024)
+            val chunks = ArrayList<ByteArray>()
+            var received = 0L
+            while (true) {
+                val read = channel.readAvailable(buffer, 0, buffer.size)
+                if (read < 0) break
+                if (read == 0) continue
+                received += read
+                if (received > maxBytes) throw ApiException(413, strings.downloadTooBig)
+                chunks += buffer.copyOf(read)
+                onProgress(received, total)
+            }
+            val out = ByteArray(received.toInt())
+            var at = 0
+            for (chunk in chunks) {
+                chunk.copyInto(out, at)
+                at += chunk.size
+            }
+            out
+        }
     }
 
     suspend fun deleteAttachment(token: String, taskId: String, attachmentId: String) {

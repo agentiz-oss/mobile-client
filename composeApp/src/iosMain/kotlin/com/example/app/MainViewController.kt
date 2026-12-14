@@ -18,5 +18,6 @@ private val host: AgentizAppHost by lazy { AgentizAppHost(debug = Platform.isDeb
  */
 fun MainViewController(): UIViewController {
     TestFlightUpdate.start()
+    installDownloadBackground()
     return ComposeUIViewController { App(host, overlay = { TestFlightUpdate.Overlay() }) }
 }

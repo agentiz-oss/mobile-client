@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -31,13 +32,19 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Download
 import com.composables.icons.lucide.FileText
 import com.composables.icons.lucide.Image
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Paperclip
 import com.composables.icons.lucide.Play
 import com.composables.icons.lucide.X
+import com.example.app.data.AttachmentCache
 import com.example.app.data.AttachmentDto
+import com.example.app.data.DownloadCenter
+import com.example.app.data.DownloadJob
+import com.example.app.data.DownloadState
 import com.example.app.i18n.strings
 import com.example.app.platform.PickedFile
 import cx.m42.superizer.kit.Button
@@ -82,17 +89,34 @@ fun AttachmentGallery(
     attachments: List<AttachmentDto>,
     onOpen: (AttachmentDto) -> Unit,
     loadBytes: suspend (AttachmentDto) -> ByteArray?,
+    /** When set, the gallery offers «Скачать все» and a download button on each card (see [DownloadCenter]). */
+    taskId: String? = null,
 ) {
     if (attachments.isEmpty()) return
+    val jobs = DownloadCenter.jobs.collectAsState().value
+    fun jobOf(id: String): DownloadJob? = jobs.firstOrNull { it.attachmentId == id }
 
     Column(
         modifier = Modifier.fillMaxWidth().testTag("attachment:gallery"),
         verticalArrangement = Arrangement.spacedBy(Kit.spacing.sm),
     ) {
-        Text(text = strings.attachmentCount(attachments.size), variant = TextVariant.Muted)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(text = strings.attachmentCount(attachments.size), variant = TextVariant.Muted)
+            if (taskId != null) DownloadAllControl(taskId, attachments, jobs)
+        }
         val cards: @Composable () -> Unit = {
             attachments.forEach { attachment ->
-                AttachmentCard(attachment = attachment, onOpen = { onOpen(attachment) }, loadBytes = loadBytes)
+                AttachmentCard(
+                    attachment = attachment,
+                    onOpen = { onOpen(attachment) },
+                    loadBytes = loadBytes,
+                    job = jobOf(attachment.id),
+                    onDownload = taskId?.let { id -> { DownloadCenter.enqueue(id, listOf(attachment)) } },
+                )
             }
         }
         if (LocalWindowClass.current == WindowClass.Compact) {
@@ -115,7 +139,12 @@ private fun AttachmentCard(
     attachment: AttachmentDto,
     onOpen: () -> Unit,
     loadBytes: suspend (AttachmentDto) -> ByteArray?,
+    job: DownloadJob?,
+    onDownload: (() -> Unit)?,
 ) {
+    // `job` changing is what recomposes this; the cache itself is not observable.
+    val onDevice = job?.state == DownloadState.DONE || AttachmentCache.has(attachment.id)
+    val busy = job?.state == DownloadState.QUEUED || job?.state == DownloadState.DOWNLOADING
     val shape = Kit.shapes.lg
     Column(
         modifier = Modifier
@@ -131,7 +160,19 @@ private fun AttachmentCard(
             contentAlignment = Alignment.Center,
         ) {
             if (attachment.isImage) AttachmentThumbnail(attachment, loadBytes) else FileGlyph(attachment)
+            if (onDownload != null && !onDevice && !busy) {
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+                    IconButton(
+                        icon = Lucide.Download,
+                        contentDescription = strings.downloadAll,
+                        onClick = onDownload,
+                        size = ButtonSize.Sm,
+                        modifier = Modifier.testTag("attachment:download-${attachment.id}"),
+                    )
+                }
+            }
         }
+        DownloadBar(job)
         Column(modifier = Modifier.padding(horizontal = Kit.spacing.sm, vertical = 6.dp)) {
             Text(
                 text = attachment.fileName,
@@ -139,8 +180,69 @@ private fun AttachmentCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(text = sizeLabel(attachment) ?: "—", style = Kit.textStyles.caption, color = Kit.colors.mutedForeground)
+            val status = when {
+                job?.state == DownloadState.DOWNLOADING && job.total > 0 ->
+                    "${formatBytes(job.received)} / ${formatBytes(job.total)}"
+                job?.state == DownloadState.DOWNLOADING -> formatBytes(job.received)
+                job?.state == DownloadState.QUEUED -> "…"
+                job?.state == DownloadState.FAILED -> strings.downloadFailed
+                onDevice -> "✓ ${strings.downloadedOnDevice}"
+                else -> sizeLabel(attachment) ?: "—"
+            }
+            Text(
+                text = status,
+                style = Kit.textStyles.caption,
+                color = if (job?.state == DownloadState.FAILED) Kit.colors.destructive else Kit.colors.mutedForeground,
+                modifier = Modifier.testTag("attachment:status-${attachment.id}"),
+            )
         }
+    }
+}
+
+/** A thin bar under the thumbnail while the file is on the wire; nothing otherwise. */
+@Composable
+private fun DownloadBar(job: DownloadJob?) {
+    if (job == null || (job.state != DownloadState.DOWNLOADING && job.state != DownloadState.QUEUED)) return
+    val fraction = if (job.total > 0) (job.received.toFloat() / job.total).coerceIn(0f, 1f) else 0f
+    Box(modifier = Modifier.fillMaxWidth().height(3.dp).background(Kit.colors.border)) {
+        Box(modifier = Modifier.fillMaxWidth(fraction).height(3.dp).background(Kit.colors.foreground))
+    }
+}
+
+/**
+ * «Скачать все» — and, while it runs, how many of the files are done plus a way to stop it. Files
+ * that are already on the device do not count as work; when nothing is left to fetch the control is
+ * not drawn at all.
+ */
+@Composable
+private fun DownloadAllControl(taskId: String, attachments: List<AttachmentDto>, jobs: List<DownloadJob>) {
+    val mine = attachments.map { it.id }.toSet()
+    val ours = jobs.filter { it.attachmentId in mine }
+    val running = ours.count { it.state == DownloadState.QUEUED || it.state == DownloadState.DOWNLOADING }
+    val failed = ours.count { it.state == DownloadState.FAILED }
+    val todo = attachments.count { a -> !AttachmentCache.has(a.id) && ours.none { it.attachmentId == a.id && it.state == DownloadState.DONE } }
+    when {
+        running > 0 -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Kit.spacing.sm)) {
+            Text(
+                text = strings.downloadProgress(ours.count { it.state == DownloadState.DONE }, ours.size),
+                variant = TextVariant.Small,
+                modifier = Modifier.testTag("attachment:download-progress"),
+            )
+            Button(
+                text = strings.downloadCancel,
+                onClick = { DownloadCenter.cancelAll() },
+                variant = ButtonVariant.Outline,
+                size = ButtonSize.Sm,
+                modifier = Modifier.testTag("attachment:download-cancel"),
+            )
+        }
+        failed > 0 || todo > 0 -> Button(
+            text = if (failed > 0) strings.downloadRetry else strings.downloadAll,
+            onClick = { DownloadCenter.enqueue(taskId, attachments) },
+            variant = ButtonVariant.Outline,
+            size = ButtonSize.Sm,
+            modifier = Modifier.testTag("attachment:download-all"),
+        )
     }
 }
 

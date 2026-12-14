@@ -181,6 +181,16 @@ object StringsEs : Strings {
         else -> "${count / (1024L * 1024L)},${(count * 10L / (1024L * 1024L)) % 10L} MB"
     }
 
+    override val downloadAll = "Descargar todo"
+    override val downloadCancel = "Cancelar"
+    override val downloadRetry = "Reintentar"
+    override val downloadedOnDevice = "En el dispositivo"
+    override val downloadFailed = "Error de descarga"
+    override val downloadTooBig = "Archivo demasiado grande para guardarlo"
+    override fun downloadProgress(done: Int, total: Int) = "Descargados $done de $total"
+    override val pushChannelDownloads = "Descargas de archivos"
+    override fun downloadingNotification(done: Int, total: Int) = "Descargando archivos: $done de $total"
+
     override val runsTitle = "Ejecuciones"
     override val runsLoading = "Cargando las ejecuciones…"
     override fun runsRunningNow(count: Int) = "$count en curso"
