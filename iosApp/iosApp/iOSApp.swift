@@ -73,7 +73,6 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
             files: userInfo["files"] as? String
         ) { fetched in
             completionHandler(fetched.boolValue ? .newData : .noData)
-            return KotlinUnit()
         }
     }
 
