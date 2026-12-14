@@ -82,6 +82,21 @@ interface Strings {
     fun menuInboxCount(count: Int): String
     val menuWorkers: String
     fun menuWorkersCount(count: Int): String
+    val menuUploads: String
+    val uploadsEmptyTitle: String
+    val uploadsEmptyHint: String
+    val uploadsAdd: String
+    val uploadsPickProject: String
+    val uploadsPickTask: String
+    val uploadsStateQueued: String
+    val uploadsStateUploading: String
+    val uploadsStateWaiting: String
+    val uploadsStateFailed: String
+    val uploadsStateDone: String
+    val uploadsClearDone: String
+    val uploadsRemove: String
+    val uploadsNoTasks: String
+    fun uploadsProgress(sent: Long, total: Long): String
     val menuAgent: String
 
     /** Stand-in name for a project a push notification named by id only. */

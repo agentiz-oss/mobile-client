@@ -16,6 +16,7 @@ import com.example.app.data.LocalStore
 import com.example.app.data.ProjectDto
 import com.example.app.data.RunDto
 import com.example.app.data.Session
+import com.example.app.data.UploadCenter
 import com.example.app.data.clearSession
 import com.example.app.data.loadSession
 import com.example.app.data.saveSession
@@ -36,6 +37,7 @@ import com.example.app.settings.AccountSection
 import com.example.app.settings.NotificationsScreen
 import com.example.app.settings.NotificationsSection
 import com.example.app.settings.TextSizeSection
+import com.example.app.uploads.UploadsApp
 import com.example.app.workers.WorkersApp
 import cx.m42.superizer.HostScreen
 import cx.m42.superizer.HostSection
@@ -165,6 +167,7 @@ class AgentizAppHost(
         ViewerTime.utcOffsetMinutes = null
         setAppBadge(0)
         _active.value = null
+        UploadCenter.stop()
         connection.close()
     }
 
@@ -208,6 +211,7 @@ class AgentizAppHost(
             register(ProjectsApp())
             register(RunsApp())
             register(WorkersApp())
+            register(UploadsApp())
             register(AssistantApp())
             home("inbox", "projects", "runs", "workers", "assistant")
         }
@@ -227,6 +231,8 @@ class AgentizAppHost(
         connectionScope.launch { registerDevice(service) }
         connectionScope.launch { followNotificationTaps(superizer) }
         connectionScope.launch { pollCounters(service) }
+        // The upload queue lives as long as the sign-in: it must keep going with its screen closed.
+        UploadCenter.start(connectionScope) { service.session.value }
 
         pendingLink?.let { link ->
             pendingLink = null

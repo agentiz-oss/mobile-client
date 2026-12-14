@@ -10,6 +10,7 @@ import io.ktor.client.request.bearerAuth
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
+import io.ktor.client.request.patch
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
@@ -289,6 +290,35 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
             contentType(mimeType?.let { runCatching { ContentType.parse(it) }.getOrNull() } ?: ContentType.Application.OctetStream)
             setBody(bytes)
         }.decodeOrThrow<AttachmentResponse>().data
+
+    /**
+     * Resumable upload (server: `lib/resumableUploads.ts`). A session is opened once, then chunks are
+     * appended at the offset the server holds; after any failure [uploadStatus] says where to go on.
+     */
+    suspend fun startUpload(token: String, taskId: String, fileName: String, mimeType: String?, size: Long): UploadStateDto =
+        client.post("$root/tasks/$taskId/uploads") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(StartUploadRequest(fileName = fileName, mimeType = mimeType, size = size))
+        }.decodeOrThrow<UploadStateResponse>().data
+
+    suspend fun uploadStatus(token: String, taskId: String, uploadId: String): UploadStateDto =
+        client.get("$root/tasks/$taskId/uploads/$uploadId") {
+            bearerAuth(token)
+        }.decodeOrThrow<UploadStateResponse>().data
+
+    /** Appends [bytes] at [offset]. A 409 means the server is at another offset: ask [uploadStatus]. */
+    suspend fun uploadChunk(token: String, taskId: String, uploadId: String, offset: Long, bytes: ByteArray): UploadStateDto =
+        client.patch("$root/tasks/$taskId/uploads/$uploadId?offset=$offset") {
+            bearerAuth(token)
+            contentType(ContentType.Application.OctetStream)
+            setBody(bytes)
+            timeout { socketTimeoutMillis = ATTACHMENT_IDLE_TIMEOUT_MS }
+        }.decodeOrThrow<UploadStateResponse>().data
+
+    suspend fun cancelUpload(token: String, taskId: String, uploadId: String) {
+        client.delete("$root/tasks/$taskId/uploads/$uploadId") { bearerAuth(token) }
+    }
 
     /**
      * The bytes of one attachment — what the thumbnail and the full-screen viewer both render.

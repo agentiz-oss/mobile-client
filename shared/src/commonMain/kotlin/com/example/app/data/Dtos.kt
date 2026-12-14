@@ -1139,3 +1139,20 @@ private val TEXT_EXTENSIONS = setOf(
     "txt", "md", "log", "csv", "tsv", "json", "jsonl", "yaml", "yml", "xml", "toml", "ini", "conf",
     "diff", "patch", "sh", "py", "kt", "kts", "java", "js", "ts", "tsx", "jsx", "css", "html", "sql", "swift",
 )
+
+
+@Serializable
+data class StartUploadRequest(val fileName: String, val mimeType: String? = null, val size: Long)
+
+/** Where a resumable upload stands on the server: [offset] bytes of [size] are already there. */
+@Serializable
+data class UploadStateDto(
+    val uploadId: String = "",
+    val offset: Long = 0,
+    val size: Long = 0,
+    val chunkSize: Int = 1_048_576,
+    val attachmentId: String? = null,
+)
+
+@Serializable
+data class UploadStateResponse(val data: UploadStateDto)

@@ -146,6 +146,7 @@ kotlin {
             implementation(project(":apps:projects"))
             implementation(project(":apps:runs"))
             implementation(project(":apps:workers"))
+            implementation(project(":apps:uploads"))
             implementation(project(":apps:assistant"))
         }
         androidMain.dependencies {
