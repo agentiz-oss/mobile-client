@@ -26,6 +26,11 @@ class AgentizMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         val data = message.data
+        // The silent half: no notification block, nothing to draw. Handed to a job and done.
+        if (isPrefetchHint(data)) {
+            PrefetchWorker.enqueue(applicationContext, data)
+            return
+        }
         // Only what the app can route on gets drawn by hand here; anything else stays silent in
         // the foreground rather than becoming a banner that taps into nothing.
         if (pushRouteFrom(data) == null) return

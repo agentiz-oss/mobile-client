@@ -38,6 +38,7 @@ ktor-client-js = { module = "io.ktor:ktor-client-js", version.ref = "ktor" }
 # Android push. The BOM pins the messaging artifact; nothing else of Firebase is used.
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-messaging = { module = "com.google.firebase:firebase-messaging" }
+androidx-work-runtime = { module = "androidx.work:work-runtime-ktx", version = "2.10.0" }
 # Play in-app updates — the `release` (Play) build type only, see composeApp/build.gradle.kts.
 play-app-update = { module = "com.google.android.play:app-update", version.ref = "playAppUpdate" }
 sqldelight-runtime = { module = "app.cash.sqldelight:runtime", version.ref = "sqldelight" }

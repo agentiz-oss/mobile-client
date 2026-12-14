@@ -157,6 +157,9 @@ kotlin {
             // time (see the plugin block above) and is handled at runtime.
             implementation(project.dependencies.platform(libs.firebase.bom))
             implementation(libs.firebase.messaging)
+            // Silent prefetch pushes: the download runs as a constrained job, not inside the 10-20 s
+            // the messaging service is allowed to hold the process.
+            implementation(libs.androidx.work.runtime)
             // Nothing here uses a Fragment. It is declared to raise the version: firebase-messaging
             // drags in androidx.fragment 1.1.0 through play-services-basement, and a FragmentActivity
             // older than 1.3.0 fails to call super.onRequestPermissionsResult(), which breaks

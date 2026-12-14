@@ -330,6 +330,8 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
      * what the exception carries; the status alone says nothing a person could act on.
      */
     suspend fun downloadAttachment(token: String, taskId: String, attachmentId: String): ByteArray {
+        // A file a silent push already brought is opened without the network; a miss is normal.
+        AttachmentCache.get(attachmentId)?.let { return it }
         val response = client.get("$root/tasks/$taskId/attachments/$attachmentId") {
             bearerAuth(token)
             // The idle gap only: a long recording on a slow connection may take minutes in

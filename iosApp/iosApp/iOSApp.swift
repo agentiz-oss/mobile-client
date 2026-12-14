@@ -54,6 +54,29 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         Messaging.messaging().apnsToken = deviceToken
     }
 
+    /// The silent half of push: a `type=prefetch` message carries no alert, and iOS wakes the app
+    /// for about 30 s to act on it. The files are fetched into the shared attachment cache by Kotlin
+    /// code; the completion handler must be called whatever happens or iOS throttles later wake-ups.
+    /// A visible notification arriving here (the app is in the foreground) is not a prefetch hint and
+    /// is left alone. iOS is free not to deliver these at all — the viewer downloads on open anyway.
+    func application(
+        _ application: UIApplication,
+        didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+        fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void
+    ) {
+        guard (userInfo["type"] as? String) == "prefetch" else {
+            completionHandler(.noData)
+            return
+        }
+        PrefetchHintKt.prefetchHintFromNative(
+            taskId: userInfo["taskId"] as? String,
+            files: userInfo["files"] as? String
+        ) { fetched in
+            completionHandler(fetched.boolValue ? .newData : .noData)
+            return KotlinUnit()
+        }
+    }
+
     func application(
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: Error

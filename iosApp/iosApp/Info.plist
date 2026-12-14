@@ -48,6 +48,15 @@
 		<key>UIColorName</key>
 		<string></string>
 	</dict>
+	<!--
+	  Lets a silent push (`content-available: 1`, apns-push-type background) wake the app for ~30 s so
+	  it can warm its attachment cache — see AppDelegate.didReceiveRemoteNotification. Background
+	  Modes → Remote notifications; no entitlement is involved.
+	-->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>armv7</string>
