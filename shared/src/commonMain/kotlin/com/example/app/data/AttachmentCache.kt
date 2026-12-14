@@ -15,6 +15,8 @@ data class CachedAttachment(
     val cachedAt: Long,
     /** First time a person opened it from the cache; the short retention clock starts here. 0 = never. */
     val viewedAt: Long = 0,
+    /** Chunks are in [BlobStore] (a file each) rather than in [LocalCache] — decided when it was written. */
+    val disk: Boolean = false,
 )
 
 /**
@@ -32,8 +34,16 @@ data class CachedAttachment(
  */
 object AttachmentCache {
     const val MAX_FILES = 100
+
+    /** What a silent push may fetch inside its short window, and the ceiling without a disk. */
     const val MAX_FILE_BYTES = 25L * 1024 * 1024
     const val MAX_BYTES = 150L * 1024 * 1024
+    private const val DISK_MAX_FILE_BYTES = 150L * 1024 * 1024
+    private const val DISK_MAX_BYTES = 1024L * 1024 * 1024
+
+    /** Per-file ceiling for what a person asked to download: a disk takes a video, a key/value row does not. */
+    val maxFileBytes: Long get() = if (BlobStore.supported) DISK_MAX_FILE_BYTES else MAX_FILE_BYTES
+    private val maxTotalBytes: Long get() = if (BlobStore.supported) DISK_MAX_BYTES else MAX_BYTES
     const val VIEWED_KEEP_DAYS = 1
     const val UNVIEWED_KEEP_DAYS = 7
     private const val CHUNK = 512 * 1024
@@ -58,18 +68,72 @@ object AttachmentCache {
 
     /** Stores [bytes]; false when the file is over the per-file limit (nothing is written then). */
     fun put(taskId: String, attachmentId: String, bytes: ByteArray, at: Long = now()): Boolean {
-        if (bytes.isEmpty() || bytes.size > MAX_FILE_BYTES) return false
-        remove(attachmentId)
-        var index = 0
-        var from = 0
-        while (from < bytes.size) {
-            val to = minOf(from + CHUNK, bytes.size)
-            LocalCache.put(blobKey(attachmentId, index++), Base64.encode(bytes.copyOfRange(from, to)))
-            from = to
+        if (bytes.isEmpty() || bytes.size > maxFileBytes) return false
+        val writer = beginWrite(taskId, attachmentId)
+        writer.append(bytes, bytes.size)
+        return writer.finish(at)
+    }
+
+    /**
+     * A file written as it arrives: [append] chunks, then [finish]. Memory stays at one chunk
+     * whatever the size, which is what lets a 100 MB video be downloaded on a phone. Nothing is
+     * visible to [has]/[get] until [finish]; [abort] (or a refused [finish]) removes what was written.
+     */
+    class Writer internal constructor(private val taskId: String, private val id: String, private val disk: Boolean) {
+        private val pending = ByteArray(CHUNK)
+        private var filled = 0
+        private var chunks = 0
+        private var total = 0L
+        private var failed = false
+
+        private fun flush() {
+            if (filled == 0) return
+            val part = pending.copyOf(filled)
+            val ok = if (disk) BlobStore.put(blobKey(id, chunks), part) else {
+                LocalCache.put(blobKey(id, chunks), Base64.encode(part))
+                true
+            }
+            if (!ok) failed = true
+            chunks++
+            filled = 0
         }
-        writeIndex(readIndex() + CachedAttachment(attachmentId, taskId, bytes.size.toLong(), at))
-        sweep(at)
-        return true
+
+        /** Returns false when the file went over the ceiling or the disk refused it; the caller should [abort]. */
+        fun append(bytes: ByteArray, length: Int): Boolean {
+            var at = 0
+            while (at < length && !failed) {
+                val take = minOf(length - at, CHUNK - filled)
+                bytes.copyInto(pending, filled, at, at + take)
+                filled += take
+                at += take
+                total += take
+                if (total > maxFileBytes) failed = true
+                if (filled == CHUNK) flush()
+            }
+            return !failed
+        }
+
+        fun finish(at: Long = now()): Boolean {
+            if (!failed) flush()
+            if (failed || total == 0L) {
+                abort()
+                return false
+            }
+            writeIndex(readIndex().filterNot { it.attachmentId == id } + CachedAttachment(id, taskId, total, at, disk = disk))
+            sweep(at)
+            return true
+        }
+
+        fun abort() {
+            for (i in 0 until chunks) if (disk) BlobStore.remove(blobKey(id, i)) else LocalCache.remove(blobKey(id, i))
+            chunks = 0
+            filled = 0
+        }
+    }
+
+    fun beginWrite(taskId: String, attachmentId: String): Writer {
+        remove(attachmentId)
+        return Writer(taskId, attachmentId, disk = BlobStore.supported)
     }
 
     /** The cached bytes, or null on a miss or a damaged entry (which is then forgotten). Marks it viewed. */
@@ -79,7 +143,8 @@ object AttachmentCache {
         var written = 0
         var index = 0
         while (written < out.size) {
-            val chunk = LocalCache.get(blobKey(attachmentId, index++))?.let { runCatching { Base64.decode(it) }.getOrNull() }
+            val key = blobKey(attachmentId, index++)
+            val chunk = if (row.disk) BlobStore.get(key) else LocalCache.get(key)?.let { runCatching { Base64.decode(it) }.getOrNull() }
             if (chunk == null || chunk.isEmpty() || written + chunk.size > out.size) {
                 remove(attachmentId)
                 return null
@@ -104,7 +169,9 @@ object AttachmentCache {
 
     private fun dropBlobs(row: CachedAttachment) {
         val count = ((row.size + CHUNK - 1) / CHUNK).toInt()
-        for (i in 0 until count) LocalCache.remove(blobKey(row.attachmentId, i))
+        for (i in 0 until count) {
+            if (row.disk) BlobStore.remove(blobKey(row.attachmentId, i)) else LocalCache.remove(blobKey(row.attachmentId, i))
+        }
     }
 
     /** Applies the retention rules. Cheap enough to call on every write and every start. */
@@ -117,7 +184,7 @@ object AttachmentCache {
         }.sortedByDescending { it.cachedAt }.toMutableList()
         // Over the caps: the oldest cached go first.
         var total = keep.sumOf { it.size }
-        while (keep.size > MAX_FILES || total > MAX_BYTES) {
+        while (keep.size > MAX_FILES || total > maxTotalBytes) {
             total -= keep.removeAt(keep.lastIndex).size
         }
         val kept = keep.map { it.attachmentId }.toSet()

@@ -31,4 +31,7 @@ actual object LocalCache {
 }
 
 /** Wires the cache to a context. Call once, before [com.example.app.App] first composes. */
-fun initLocalCache(context: Context) = LocalCache.init(context)
+fun initLocalCache(context: Context) {
+    LocalCache.init(context)
+    BlobStore.init(context)
+}

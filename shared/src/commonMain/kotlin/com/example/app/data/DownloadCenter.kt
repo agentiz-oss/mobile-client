@@ -48,13 +48,17 @@ object DownloadCenter {
     /** Called with true when work starts and false when the queue is empty again. Set once by the platform. */
     var keepAlive: (Boolean) -> Unit = {}
 
-    /** The fetch itself; replaced by tests. */
-    var fetch: suspend (job: DownloadJob, onProgress: (Long, Long) -> Unit) -> ByteArray = { job, onProgress ->
-        val session = loadSession() ?: throw ApiException(401, "no session")
-        AgentizApi(session.serverUrl).downloadAttachmentWithProgress(
-            session.token, job.taskId, job.attachmentId, AttachmentCache.MAX_FILE_BYTES, onProgress,
-        )
-    }
+    /**
+     * The fetch itself, streamed: pieces go to [sink] (false = refuse, the cache is full or the file
+     * is too big). Replaced by tests.
+     */
+    var fetch: suspend (job: DownloadJob, sink: (ByteArray, Int) -> Boolean, onProgress: (Long, Long) -> Unit) -> Unit =
+        { job, sink, onProgress ->
+            val session = loadSession() ?: throw ApiException(401, "no session")
+            AgentizApi(session.serverUrl).downloadAttachmentStreaming(
+                session.token, job.taskId, job.attachmentId, AttachmentCache.maxFileBytes, sink, onProgress,
+            )
+        }
 
     private var runner: Job? = null
 
@@ -107,20 +111,24 @@ object DownloadCenter {
                 while (true) {
                     val next = _jobs.value.firstOrNull { it.state == DownloadState.QUEUED } ?: break
                     update(next.attachmentId) { it.copy(state = DownloadState.DOWNLOADING) }
+                    val writer = AttachmentCache.beginWrite(next.taskId, next.attachmentId)
                     try {
-                        val bytes = fetch(next) { got, total ->
-                            update(next.attachmentId) { it.copy(received = got, total = total) }
+                        var got = 0L
+                        fetch(next, { bytes, length -> writer.append(bytes, length).also { if (it) got += length } }) { received, total ->
+                            update(next.attachmentId) { it.copy(received = received, total = total) }
                         }
-                        if (AttachmentCache.put(next.taskId, next.attachmentId, bytes)) {
-                            update(next.attachmentId) { it.copy(state = DownloadState.DONE, received = bytes.size.toLong(), total = bytes.size.toLong()) }
+                        if (writer.finish()) {
+                            update(next.attachmentId) { it.copy(state = DownloadState.DONE, received = got, total = got) }
                         } else {
                             update(next.attachmentId) { it.copy(state = DownloadState.FAILED, error = "too-big") }
                         }
                     } catch (cancel: CancellationException) {
+                        writer.abort()
                         // cancelAll() already dropped the queue; whatever was mid-flight goes with it.
                         update(next.attachmentId) { it.copy(state = DownloadState.FAILED, error = "cancelled") }
                         throw cancel
                     } catch (e: Throwable) {
+                        writer.abort()
                         update(next.attachmentId) { it.copy(state = DownloadState.FAILED, error = e.message ?: "error") }
                     }
                 }

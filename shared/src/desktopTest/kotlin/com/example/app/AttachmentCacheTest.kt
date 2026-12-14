@@ -26,7 +26,7 @@ class AttachmentCacheTest {
     }
 
     @Test fun refusesAFileOverThePerFileLimit() {
-        assertFalse(AttachmentCache.put("t", "big", ByteArray((AttachmentCache.MAX_FILE_BYTES + 1).toInt()), at = 0))
+        assertFalse(AttachmentCache.put("t", "big", ByteArray((AttachmentCache.maxFileBytes + 1).toInt()), at = 0))
         assertFalse(AttachmentCache.has("big"))
     }
 

@@ -350,23 +350,25 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
     }
 
     /**
-     * The same bytes as [downloadAttachment], read as a stream so a long download can report how far
-     * it got: [onProgress] gets (received, total) with `total` 0 when the server did not say. The
-     * cache is not consulted — the caller asked for a fresh download. A file over [maxBytes] is
-     * refused as soon as its length is known, before anything is read.
+     * The same bytes as [downloadAttachment], read as a stream and handed on piece by piece, so a long
+     * download can report how far it got and never holds the whole file: [onChunk] gets each piece
+     * (return false to stop — the caller's disk is full or the file is over its ceiling) and
+     * [onProgress] gets (received, total), `total` 0 when the server did not say. The cache is not
+     * consulted. A file over [maxBytes] is refused as soon as its length is known.
      */
-    suspend fun downloadAttachmentWithProgress(
+    suspend fun downloadAttachmentStreaming(
         token: String,
         taskId: String,
         attachmentId: String,
         maxBytes: Long,
+        onChunk: (ByteArray, Int) -> Boolean,
         onProgress: (received: Long, total: Long) -> Unit,
-    ): ByteArray {
+    ) {
         val statement = client.prepareGet("$root/tasks/$taskId/attachments/$attachmentId") {
             bearerAuth(token)
             timeout { socketTimeoutMillis = ATTACHMENT_IDLE_TIMEOUT_MS }
         }
-        return statement.execute { response ->
+        statement.execute { response ->
             if (!response.status.isSuccess()) {
                 val serverMessage = runCatching { response.body<ErrorResponse>().message }.getOrNull()?.takeIf { it.isNotBlank() }
                 throw ApiException(response.status.value, serverMessage ?: strings.fileUploadFailed(response.status.value))
@@ -375,24 +377,15 @@ class AgentizApi(baseUrl: String = platformDefaultBaseUrl()) {
             if (total > maxBytes) throw ApiException(413, strings.downloadTooBig)
             val channel = response.bodyAsChannel()
             val buffer = ByteArray(64 * 1024)
-            val chunks = ArrayList<ByteArray>()
             var received = 0L
             while (true) {
                 val read = channel.readAvailable(buffer, 0, buffer.size)
                 if (read < 0) break
                 if (read == 0) continue
                 received += read
-                if (received > maxBytes) throw ApiException(413, strings.downloadTooBig)
-                chunks += buffer.copyOf(read)
+                if (received > maxBytes || !onChunk(buffer, read)) throw ApiException(413, strings.downloadTooBig)
                 onProgress(received, total)
             }
-            val out = ByteArray(received.toInt())
-            var at = 0
-            for (chunk in chunks) {
-                chunk.copyInto(out, at)
-                at += chunk.size
-            }
-            out
         }
     }
 
